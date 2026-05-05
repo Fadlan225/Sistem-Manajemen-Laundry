@@ -492,12 +492,6 @@ function handleInstantUpdate(o) {
 
         // 4. Dijemput -> Diproses (Mulai Cuci)
         if (o.status === 'dijemput' && nextStatus === 'diproses') {
-            // Jika kurir internal (ada courier_id), operator tidak boleh update manual
-            // Harus menunggu kurir konfirmasi lewat aplikasi kurir (yang otomatis input berat)
-            if (o.courier_id) {
-                return; // Do nothing, button should be disabled in template
-            }
-
             // Jika kurir eksternal atau input manual (isKg), butuh modal berat
             if (o.external_courier_name || o.isKg) {
                 return openWeightInput(o, 'diproses');
@@ -766,7 +760,7 @@ const getNextStatusLabel = (o) => {
         'pending': 'Terima',
         'dibuat': 'Terima',
         'antri': hasPickup ? 'Tugaskan Kurir' : 'Mulai Proses',
-        'dijemput': o.courier_id ? 'Menunggu Kurir' : 'Mulai Proses',
+        'dijemput': 'Mulai Proses',
         'diproses': 'Tandai Selesai',
         'selesai': hasDelivery ? 'Tugaskan Kurir' : 'Selesai Diambil',
         'diantar': 'Telah Diterima',
@@ -815,7 +809,7 @@ const getNextActionDescription = (o) => {
         'pending': 'Klik untuk terima pesanan',
         'dibuat': 'Klik untuk terima pesanan',
         'antri': hasPickup ? 'Pesanan siap dijemput' : 'Siap mulai proses cuci',
-        'dijemput': o.courier_id ? 'Menunggu konfirmasi timbangan dari kurir' : 'Pakaian siap diproses',
+        'dijemput': 'Pakaian siap diproses',
         'diproses': 'Pencucian sedang berlangsung',
         'selesai': hasDelivery ? 'Siap diantar kurir' : 'Siap diambil pelanggan',
         'diantar': 'Sedang dalam pengiriman',
@@ -1228,7 +1222,7 @@ async function unduhPDF(o) {
                                 <div class="flex items-center gap-1.5">
                                      <button @click="handleInstantUpdate(o)"
                                         class="h-8 px-3 bg-primary text-white text-[9px] font-black uppercase tracking-widest rounded shadow-lg shadow-primary/20 hover:bg-black hover:shadow-xl active:scale-95 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 min-w-[100px]"
-                                        :disabled="o.status === 'diterima' || o.status === 'dibatalkan' || updatingOrderId === o.id || (o.status === 'dijemput' && o.courier_id) || ((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') || (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o))"
+                                        :disabled="o.status === 'diterima' || o.status === 'dibatalkan' || updatingOrderId === o.id || ((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') || (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o))"
                                         :title="((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') ? 'Selesaikan pembayaran terlebih dahulu' : (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o)) ? 'Menunggu jadwal penjemputan' : ''">
                                         <template v-if="updatingOrderId === o.id">
                                             <i class="fa-solid fa-spinner fa-spin text-[8px]"></i>
