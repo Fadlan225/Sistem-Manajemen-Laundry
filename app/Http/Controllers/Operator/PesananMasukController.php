@@ -56,7 +56,7 @@ class PesananMasukController extends Controller
                 $join->on('orders.id', '=', 'deliveries.order_id')
                      ->where('deliveries.type', '=', 'pickup');
             })
-            ->orderByRaw('COALESCE(deliveries.scheduled_at, orders.created_at) ASC');
+            ->orderByRaw('COALESCE(deliveries.scheduled_at, orders.created_at) DESC');
 
         $orders = $query->paginate(10)->withQueryString()->through(function ($o) {
             $item = $o->orderItems->first();
