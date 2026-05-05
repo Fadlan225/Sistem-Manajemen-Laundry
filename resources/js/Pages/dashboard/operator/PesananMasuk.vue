@@ -45,8 +45,16 @@ const groupedOrders = computed(() => {
 
     // 1. Group by Month and Date
     props.orders.data.forEach(o => {
-        // Prefer scheduled_at for grouping/sorting if it exists
-        const dateObj = o.scheduled_at ? new Date(o.scheduled_at) : (o.created_at ? new Date(o.created_at) : new Date());
+        // Use manual parsing to avoid timezone shifts
+        const dateStr = o.scheduled_at || o.created_at;
+        const dMatch = dateStr ? dateStr.match(/(\d{4})-(\d{2})-(\d{2})/) : null;
+        let dateObj;
+        
+        if (dMatch) {
+            dateObj = new Date(parseInt(dMatch[1]), parseInt(dMatch[2]) - 1, parseInt(dMatch[3]));
+        } else {
+            dateObj = new Date();
+        }
 
         const monthKey = dateObj.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
         const dateKey = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -785,16 +793,20 @@ const getNextStatusLabel = (o) => {
 const isScheduledForFuture = (o) => {
     if (!o.scheduled_at) return false;
     
-    const scheduled = new Date(o.scheduled_at);
+    // Manually parse to avoid timezone shifts
+    const sMatch = o.scheduled_at.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (!sMatch) return false;
+    
+    const scheduledDate = new Date(
+        parseInt(sMatch[1]), 
+        parseInt(sMatch[2]) - 1, 
+        parseInt(sMatch[3])
+    );
+    
     const now = new Date();
-
-    // Reset both to midnight for day-only comparison
-    const scheduledDay = new Date(scheduled.getFullYear(), scheduled.getMonth(), scheduled.getDate());
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    // If scheduled day is strictly after today, it's future.
-    // If scheduled day is today or in the past, it's NOT future (allow processing).
-    return scheduledDay > today;
+    return scheduledDate.getTime() > today.getTime();
 };
 
 const formatScheduledTime = (isoString) => {
