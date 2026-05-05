@@ -11,9 +11,6 @@ use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Customer\CustomerDashboardController;
 use App\Http\Controllers\Customer\CustomerOrderController;
 use App\Http\Controllers\Customer\CartController;
-use App\Http\Controllers\Operator\PickupController;
-use App\Http\Controllers\Operator\PengantaranController;
-use App\Http\Controllers\Operator\PembayaranController;
 use App\Http\Controllers\Operator\PesananMasukController;
 use App\Http\Controllers\Operator\OperatorDashboardController;
 use App\Http\Controllers\Kurir\KurirDashboardController;
@@ -92,16 +89,8 @@ Route::middleware(['auth', 'verified', 'role:operator'])
         Route::post('/PesananMasuk', [PesananMasukController::class, 'store'])->name('pesanan.masuk.store');
         Route::put('/PesananMasuk/{order}', [PesananMasukController::class, 'update'])->name('pesanan.masuk.update');
 
-        Route::get('/penjemputan', [PickupController::class, 'index'])->name('penjemputan');
-        Route::put('/penjemputan/{delivery}/assign', [PickupController::class, 'assignCourier'])->name('penjemputan.assign');
-        Route::put('/penjemputan/{delivery}/dijemput', [PickupController::class, 'markAsPickedUp'])->name('penjemputan.dijemput');
 
-        Route::get('/pengantaran', [PengantaranController::class, 'index'])->name('pengantaran');
-        Route::put('/pengantaran/{delivery}/assign', [PengantaranController::class, 'assignCourier'])->name('pengantaran.assign');
-        Route::put('/pengantaran/{delivery}/diantar', [PengantaranController::class, 'markAsDelivered'])->name('pengantaran.diantar');
-
-        Route::get('/pembayaran', [PembayaranController::class, 'index'])->name('pembayaran');
-        Route::put('/pembayaran/{order}', [PembayaranController::class, 'processPayment'])->name('pembayaran.process');
+        Route::put('/pembayaran/{order}/process', [PesananMasukController::class, 'processPayment'])->name('pembayaran.process');
 
         Route::get('/layanan', [OperatorDashboardController::class, 'layanan'])->name('layanan');
     });
@@ -115,6 +104,7 @@ Route::middleware(['auth', 'verified', 'role:kurir'])
     ->name('kurir.')
     ->group(function () {
         Route::get('/dashboard', [KurirDashboardController::class, 'index'])->name('dashboard');
+        Route::get('/riwayat', [KurirDashboardController::class, 'riwayat'])->name('riwayat');
         Route::put('/deliveries/{delivery}/selesai', [KurirDashboardController::class, 'markAsCompleted'])->name('deliveries.selesai');
 
         // Return view for detail order

@@ -35,17 +35,6 @@ class HandleInertiaRequests extends Middleware
         if ($user && $user->role === 'operator') {
             $sidebarCounts = [
                 'pesanan' => \App\Models\Order::whereIn('status', ['dibuat', 'antri'])->count(),
-                'penjemputan' => \App\Models\Delivery::where('type', 'pickup')
-                    ->whereNotIn('status', ['selesai', 'pending'])
-                    ->whereNull('courier_id')
-                    ->whereNull('external_courier_name')
-                    ->count(),
-                'pengantaran' => \App\Models\Delivery::where('type', 'delivery')
-                    ->whereNotIn('status', ['selesai', 'pending'])
-                    ->whereNull('courier_id')
-                    ->whereNull('external_courier_name')
-                    ->count(),
-                'pembayaran' => \App\Models\Payment::where('status', 'pending')->count(),
             ];
         }
 

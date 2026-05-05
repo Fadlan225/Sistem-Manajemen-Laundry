@@ -51,7 +51,12 @@ class PesananMasukController extends Controller
             ->when($reportMode === 'bulanan', fn($q) => $q->whereYear('created_at', $year)->whereMonth('created_at', $month))
             ->when($reportMode === 'tahunan', fn($q) => $q->whereYear('created_at', $year))
             ->when($status, function($q) use($status) { return $status === 'menunggu' ? $q->whereIn('status', ['dibuat', 'antri']) : $q->where('status', $status); })
-            ->latest();
+            ->select('orders.*')
+            ->leftJoin('deliveries', function ($join) {
+                $join->on('orders.id', '=', 'deliveries.order_id')
+                     ->where('deliveries.type', '=', 'pickup');
+            })
+            ->orderByRaw('COALESCE(deliveries.scheduled_at, orders.created_at) ASC');
 
         $orders = $query->paginate(10)->withQueryString()->through(function ($o) {
             $item = $o->orderItems->first();
@@ -83,6 +88,8 @@ class PesananMasukController extends Controller
                 'payment_status' => $o->payments->first()?->status ?? 'pending',
                 'payment_method' => $o->payments->first()?->method ?? '-',
                 'delivery_type' => $o->delivery_type,
+                'hasPickup' => $o->deliveries->where('type', 'pickup')->isNotEmpty(),
+                'hasDelivery' => $o->deliveries->where('type', 'delivery')->isNotEmpty(),
                 'pickup_address' => $o->pickup_address,
                 'delivery_address' => $o->delivery_address,
                 'laundry_notes' => $o->notes,
@@ -102,6 +109,7 @@ class PesananMasukController extends Controller
                 ]),
                 'courier_id' => $o->deliveries->where('type', 'pickup')->first()?->courier_id ?? $o->deliveries->where('type', 'delivery')->first()?->courier_id,
                 'external_courier_name' => $o->deliveries->where('type', 'pickup')->first()?->external_courier_name ?? $o->deliveries->where('type', 'delivery')->first()?->external_courier_name,
+                'scheduled_at' => $o->deliveries->where('type', 'pickup')->first()?->scheduled_at?->toIso8601String(),
                 'created_at' => $o->created_at->toIso8601String(),
                 'operator_name' => $o->operator?->name ?? 'System',
             ];
@@ -117,6 +125,7 @@ class PesananMasukController extends Controller
             'dibatalkan' => Order::where('status', 'dibatalkan')->count(),
             'siap_jemput' => Order::where('status', 'dibuat')->whereHas('deliveries', fn($q) => $q->where('type', 'pickup'))->count(),
             'siap_antar' => Order::where('status', 'selesai')->whereHas('deliveries', fn($q) => $q->where('type', 'delivery'))->count(),
+            'belum_lunas' => Order::whereHas('payments', fn($q) => $q->where('status', 'pending'))->count(),
         ];
 
         $statusDist = [
@@ -417,7 +426,12 @@ class PesananMasukController extends Controller
                 if ($isKg) {
                     $dists = $order->deliveries->count();
                     $fee = $dists * 5000;
-                    $newTotal = $fee + ($validated['actual_weight'] * $item->price);
+                    
+                    // Include extras in recalculation
+                    $extrasCost = $item->extras->sum('price');
+                    $combinedPrice = $item->price + $extrasCost;
+                    
+                    $newTotal = $fee + ($validated['actual_weight'] * $combinedPrice);
                     
                     $order->update(['total_price' => $newTotal]);
                 }
@@ -468,7 +482,7 @@ class PesananMasukController extends Controller
             'dibatalkan' => 'Pesanan Dibatalkan',
         ];
 
-        if (isset($statusLabels[$validated['status']])) {
+        if (isset($statusLabels[$validated['status']]) && $order->user_id) {
             $type = $validated['status'] === 'dibatalkan' ? 'cancel' : 'order';
             Notification::create([
                 'user_id' => $order->user_id,
@@ -480,5 +494,47 @@ class PesananMasukController extends Controller
         }
 
         return back()->with('success', 'Status pesanan berhasil diperbarui.');
+    }
+
+    public function processPayment(Request $request, Order $order)
+    {
+        $request->validate([
+            'method' => 'required|string|in:cash,cod,transfer,ewallet',
+            'amount_given' => 'required|numeric|min:' . $order->total_price,
+            'notes' => 'nullable|string|max:1000'
+        ]);
+
+        $payment = $order->payments()->first();
+
+        // Update payment row
+        if ($payment) {
+            $payment->update([
+                'method' => $request->method,
+                'amount' => $request->amount_given,
+                'status' => 'paid',
+                'paid_at' => Carbon::now(),
+            ]);
+        } else {
+            Payment::create([
+                'order_id' => $order->id,
+                'method' => $request->method,
+                'amount' => $request->amount_given,
+                'status' => 'paid',
+                'paid_at' => Carbon::now(),
+            ]);
+        }
+
+        // Trigger notification
+        if ($order->user_id) {
+            Notification::create([
+                'user_id'     => $order->user_id,
+                'type'        => 'order',
+                'title'       => 'Pembayaran Berhasil',
+                'description' => "Pembayaran untuk pesanan #INV-" . $order->created_at->format('Ymd') . "-" . str_pad($order->id, 4, '0', STR_PAD_LEFT) . " telah dikonfirmasi oleh operator.",
+                'metadata'    => ['order_id' => $order->id]
+            ]);
+        }
+
+        return back()->with('success', 'Pembayaran berhasil dikonfirmasi. (Kembalian: Rp ' . number_format($request->amount_given - $order->total_price, 0, ',', '.') . ')');
     }
 }

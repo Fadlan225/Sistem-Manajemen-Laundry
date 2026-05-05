@@ -143,6 +143,7 @@ const availableStats = {
     dibatalkan: { label: 'Pesanan Dibatalkan', icon: 'fa-ban', bg: 'bg-red-50', text: 'text-red-600', desc: 'Dibatalkan pelanggan' },
     siap_jemput: { label: 'Siap Dijemput', icon: 'fa-motorcycle', bg: 'bg-indigo-50', text: 'text-indigo-600', desc: 'Menunggu dijemput' },
     siap_antar: { label: 'Siap Diantar', icon: 'fa-truck', bg: 'bg-purple-50', text: 'text-purple-600', desc: 'Selesai & menunggu diantar' },
+    belum_lunas: { label: 'Belum Lunas', icon: 'fa-money-bill-wave', bg: 'bg-rose-50', text: 'text-rose-600', desc: 'Tagihan tertunggak' },
 };
 
 let initialStats = ['total', 'selesai', 'diproses', 'menunggu'];
@@ -311,6 +312,45 @@ const editForm = useForm({
     actual_weight: null,
     isKg: false,
 });
+
+// --- Payment Logic (Merged from pembayaran.vue) ---
+const showPayModal = ref(false);
+const selectedOrderForPay = ref(null);
+
+const payForm = useForm({
+    method: 'cash',
+    amount_given: '',
+});
+
+const calculatedChange = computed(() => {
+    if (!selectedOrderForPay.value || !payForm.amount_given) return 0;
+    const diff = parseFloat(payForm.amount_given) - parseFloat(selectedOrderForPay.value.total_price);
+    return diff > 0 ? diff : 0;
+});
+
+const isUnderpaid = computed(() => {
+    if (!selectedOrderForPay.value || !payForm.amount_given) return true;
+    return parseFloat(payForm.amount_given) < parseFloat(selectedOrderForPay.value.total_price);
+});
+
+const openPayModal = (order) => {
+    selectedOrderForPay.value = order;
+    payForm.reset();
+    payForm.method = ['cash', 'cod', 'transfer', 'ewallet'].includes(order.payment_method) ? order.payment_method : 'cash';
+    payForm.amount_given = order.total_price;
+    showPayModal.value = true;
+};
+
+const submitPayment = () => {
+    payForm.put(route('operator.pembayaran.process', selectedOrderForPay.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showPayModal.value = false;
+            selectedOrderForPay.value = null;
+        }
+    });
+};
+// -----------------------------------------------
 
 function openCreateForm() {
     addForm.reset();
@@ -735,11 +775,41 @@ const getNextStatusLabel = (o) => {
     return nextMap[status] ?? 'Update Status';
 };
 
+const isScheduledForFuture = (o) => {
+    if (!o.scheduled_at) return false;
+    const scheduled = new Date(o.scheduled_at);
+    const now = new Date();
+    return scheduled > now;
+};
+
+const formatScheduledTime = (isoString) => {
+    if (!isoString) return '';
+    const date = new Date(isoString);
+    return date.toLocaleDateString('id-ID', { 
+        weekday: 'long', 
+        day: 'numeric', 
+        month: 'short', 
+        hour: '2-digit', 
+        minute: '2-digit' 
+    });
+};
+
 const getNextActionDescription = (o) => {
     if (!o) return '';
     const status = o.status;
     const hasPickup = o.hasPickup;
     const hasDelivery = o.hasDelivery;
+
+    // Block 'diterima' if not paid
+    const isNextDiterima = (status === 'diantar') || (status === 'selesai' && !hasDelivery);
+    if (isNextDiterima && o.payment_status !== 'paid') {
+        return 'Selesaikan pembayaran untuk memproses';
+    }
+
+    // Block 'tugaskan kurir' if scheduled for future
+    if (status === 'antri' && hasPickup && isScheduledForFuture(o)) {
+        return `Jadwal penjemputan: ${formatScheduledTime(o.scheduled_at)}`;
+    }
 
     const descMap = {
         'pending': 'Klik untuk terima pesanan',
@@ -1086,15 +1156,23 @@ async function unduhPDF(o) {
                                         <div class="flex items-center gap-1.5">
                                             <span class="text-[9px] font-black text-primary font-mono tracking-tight" v-html="highlight(o.invoice, search)"></span>
                                             <span v-if="o.status === 'dibuat' || o.status === 'menunggu'" class="px-1.5 py-0.5 bg-red-100 text-[#E30613] text-[7px] font-black uppercase rounded">Baru</span>
+                                            <span v-if="o.payment_status === 'paid'" class="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 text-[7px] font-black uppercase rounded">Lunas</span>
+                                            <span v-else class="px-1.5 py-0.5 bg-rose-100 text-rose-700 text-[7px] font-black uppercase rounded">Belum Bayar</span>
                                         </div>
                                         <span :class="getStatus(o.status).cls" class="px-1.5 py-0.5 rounded text-[7px] font-black uppercase tracking-widest border border-current xl:hidden">
                                             {{ getStatus(o.status).label }}
                                         </span>
                                     </div>
                                     <h3 class="font-black text-xs xl:text-sm text-text truncate uppercase tracking-tight" v-html="highlight(o.customer, search)"></h3>
-                                    <div class="flex items-center gap-1 text-[9px] text-muted mt-0.5">
-                                        <i class="fa-solid fa-location-dot text-[7px]"></i>
-                                        <p class="truncate">{{ o.pickup_address }}</p>
+                                    <div class="flex items-center gap-3 mt-1">
+                                        <div class="flex items-center gap-1 text-[9px] text-muted">
+                                            <i class="fa-solid fa-location-dot text-[7px]"></i>
+                                            <p class="truncate">{{ o.pickup_address }}</p>
+                                        </div>
+                                        <div v-if="o.scheduled_at" class="flex items-center gap-1 text-[9px] font-black" :class="isScheduledForFuture(o) ? 'text-amber-600' : 'text-emerald-600'">
+                                            <i class="fa-solid fa-calendar-day text-[7px]"></i>
+                                            <span>{{ formatScheduledTime(o.scheduled_at) }}</span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1150,7 +1228,8 @@ async function unduhPDF(o) {
                                 <div class="flex items-center gap-1.5">
                                      <button @click="handleInstantUpdate(o)"
                                         class="h-8 px-3 bg-primary text-white text-[9px] font-black uppercase tracking-widest rounded shadow-lg shadow-primary/20 hover:bg-black hover:shadow-xl active:scale-95 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 min-w-[100px]"
-                                        :disabled="o.status === 'diterima' || o.status === 'dibatalkan' || updatingOrderId === o.id || (o.status === 'dijemput' && o.courier_id)">
+                                        :disabled="o.status === 'diterima' || o.status === 'dibatalkan' || updatingOrderId === o.id || (o.status === 'dijemput' && o.courier_id) || ((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') || (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o))"
+                                        :title="((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') ? 'Selesaikan pembayaran terlebih dahulu' : (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o)) ? 'Menunggu jadwal penjemputan' : ''">
                                         <template v-if="updatingOrderId === o.id">
                                             <i class="fa-solid fa-spinner fa-spin text-[8px]"></i>
                                             <span>Proses...</span>
@@ -1160,6 +1239,15 @@ async function unduhPDF(o) {
                                             <i class="fa-solid fa-chevron-right text-[7px] opacity-70"></i>
                                         </template>
                                     </button>
+                                    
+                                    <!-- Payment Button -->
+                                    <button v-if="o.payment_status !== 'paid' && o.isCalculated" @click="openPayModal(o)"
+                                        class="h-8 px-3 bg-emerald-600 text-white text-[9px] font-black uppercase tracking-widest rounded shadow-lg shadow-emerald-100 hover:bg-black hover:shadow-xl active:scale-95 transition-all flex items-center justify-center gap-1.5"
+                                        title="Konfirmasi Pembayaran">
+                                        <i class="fa-solid fa-money-bill-wave"></i>
+                                        <span>Bayar</span>
+                                    </button>
+
                                     <div class="relative action-menu-container z-20">
                                         <button @click="toggleMenu(o.id)" :class="activeMenu === o.id ? 'text-primary border-primary/50 bg-primary/5' : 'text-muted border-border hover:text-primary hover:border-primary/30'" class="w-9 h-9 flex items-center justify-center transition-colors border rounded-lg">
                                             <i class="fa-solid fa-ellipsis-vertical"></i>
@@ -1177,6 +1265,9 @@ async function unduhPDF(o) {
                                                 </button>
                                                 <button @click="openEditForm(o); toggleMenu(o.id)" class="w-full px-4 py-2 text-left text-[10px] font-black uppercase tracking-widest text-gray-700 hover:bg-gray-50 flex items-center gap-2">
                                                     <i class="fa-solid fa-pen-to-square w-4 text-gray-400"></i> Ubah Data (Manual)
+                                                </button>
+                                                <button v-if="o.payment_status !== 'paid' && o.isCalculated" @click="openPayModal(o); toggleMenu(o.id)" class="w-full px-4 py-2 text-left text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:bg-emerald-50 flex items-center gap-2 border-t border-gray-50">
+                                                    <i class="fa-solid fa-money-bill-wave w-4 text-emerald-600"></i> Bayar Sekarang
                                                 </button>
                                             </div>
                                         </transition>
@@ -1637,6 +1728,90 @@ async function unduhPDF(o) {
                                 <button type="submit" :disabled="weightForm.processing" class="px-6 py-2 bg-blue-600 text-white rounded-sm text-xs font-black uppercase tracking-widest shadow-lg hover:bg-blue-700 transition-all disabled:opacity-50 min-w-[120px]">
                                     <span v-if="weightForm.processing"><i class="fa-solid fa-spinner fa-spin"></i></span>
                                     <span v-else>Mulai Proses</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </transition>
+        </teleport>
+
+        <!-- ====== Modal: Konfirmasi Pembayaran (Merged) ====== -->
+        <teleport to="body">
+            <transition enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0 scale-95" enter-to-class="opacity-100 scale-100" leave-active-class="transition duration-150 ease-in" leave-from-class="opacity-100 scale-100" leave-to-class="opacity-0 scale-95">
+                <div v-if="showPayModal && selectedOrderForPay" class="fixed inset-0 z-[100] flex items-center justify-center p-4">
+                    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" @click="showPayModal = false"></div>
+
+                    <div class="bg-surface border-2 border-text shadow-2xl w-full max-w-sm relative z-10 rounded-3xl overflow-hidden font-sans border-none">
+                        <!-- Header -->
+                        <div class="p-6 border-b border-gray-100 bg-white flex justify-between items-center">
+                            <div>
+                                <h3 class="font-black text-text text-sm uppercase tracking-widest">Konfirmasi Bayar</h3>
+                                <p class="text-[10px] font-mono text-primary font-bold mt-1">{{ selectedOrderForPay.invoice }}</p>
+                            </div>
+                            <button @click="showPayModal = false" class="text-muted hover:text-text"><i class="fa-solid fa-xmark text-lg"></i></button>
+                        </div>
+
+                        <form @submit.prevent="submitPayment">
+                            <div class="p-6 space-y-6 bg-[#F9FAFB]">
+                                <!-- Ticket Style Summary -->
+                                <div class="border-2 border-dashed border-primary/20 p-5 bg-white rounded-2xl space-y-2 text-center shadow-sm">
+                                    <span class="text-[10px] font-black text-muted uppercase tracking-[0.2em] block">Total Tagihan</span>
+                                    <span class="font-black text-3xl text-text block my-2 font-mono tracking-tighter">{{ formatRupiah(selectedOrderForPay.total_price) }}</span>
+                                    <span class="text-[11px] font-black text-primary uppercase tracking-tight bg-primary/5 px-3 py-1 rounded-full inline-block">{{ selectedOrderForPay.customer }}</span>
+                                </div>
+
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-[10px] font-black text-muted uppercase tracking-widest mb-2">Metode Pembayaran</label>
+                                        <select v-model="payForm.method" class="w-full bg-white border border-border rounded-xl px-4 py-3 text-sm focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none text-text font-bold uppercase transition-all">
+                                            <option value="cash">Tunai (Cash)</option>
+                                            <option value="cod">Tunai ke Kurir (COD)</option>
+                                            <option value="transfer">Transfer Bank</option>
+                                            <option value="ewallet">E-Wallet (QRIS)</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-[10px] font-black text-muted uppercase tracking-widest mb-2">Nominal Diterima (Rp)</label>
+                                        <div class="relative">
+                                            <input
+                                                type="number"
+                                                v-model="payForm.amount_given"
+                                                required
+                                                :min="selectedOrderForPay.total_price"
+                                                placeholder="0"
+                                                class="w-full bg-white border border-border rounded-xl px-4 py-4 text-2xl font-black focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none text-text transition-all font-mono"
+                                            />
+                                            <div v-if="isUnderpaid" class="text-[10px] text-rose-500 font-bold mt-2 flex items-center gap-1.5">
+                                                <i class="fas fa-exclamation-triangle"></i> Nominal kurang dari tagihan
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="pt-4 border-t border-dashed border-border flex justify-between items-center">
+                                        <label class="text-[10px] font-black text-muted uppercase tracking-widest">Kembalian</label>
+                                        <div class="font-mono text-xl font-black text-emerald-600">
+                                            {{ formatRupiah(calculatedChange) }}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Footer -->
+                            <div class="p-6 bg-white border-t border-gray-100 flex gap-3">
+                                <button
+                                    type="button"
+                                    @click="showPayModal = false"
+                                    class="flex-1 py-3 text-[10px] font-black uppercase tracking-widest text-muted hover:bg-gray-50 rounded-xl transition-all">
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    :disabled="payForm.processing || isUnderpaid"
+                                    class="flex-2 px-8 py-3 text-[10px] font-black uppercase tracking-widest transition-all bg-emerald-600 hover:bg-black text-white rounded-xl shadow-xl shadow-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed">
+                                    <i v-if="payForm.processing" class="fas fa-spinner fa-spin mr-2"></i>
+                                    <span v-else>Bayar Lunas <i class="fa-solid fa-check ml-1"></i></span>
                                 </button>
                             </div>
                         </form>

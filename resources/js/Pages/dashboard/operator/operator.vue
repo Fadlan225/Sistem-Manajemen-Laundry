@@ -246,7 +246,7 @@ const handleSearch = () => {
                                         <p class="text-xs font-black text-text truncate uppercase">{{ p.name }}</p>
                                         <p class="text-[8px] text-muted truncate mt-0.5">{{ p.address }}</p>
                                     </div>
-                                    <Link :href="route('operator.penjemputan')" class="px-3 py-1.5 bg-primary text-white text-[8px] font-black uppercase rounded-lg shadow-lg shadow-primary/20 hover:scale-105 transition-transform">
+                                    <Link :href="route('operator.pesanan.masuk', { status: 'antri' })" class="px-3 py-1.5 bg-primary text-white text-[8px] font-black uppercase rounded-lg shadow-lg shadow-primary/20 hover:scale-105 transition-transform">
                                         Assign
                                     </Link>
                                 </div>
@@ -275,7 +275,7 @@ const handleSearch = () => {
                                         <p class="text-xs font-black text-text truncate uppercase">{{ p.name }}</p>
                                         <p class="text-[10px] font-mono font-black text-rose-600 mt-1">{{ formatRupiah(p.total_price) }}</p>
                                     </div>
-                                    <Link :href="route('operator.pembayaran')" class="w-8 h-8 bg-rose-600 text-white rounded-lg flex items-center justify-center hover:scale-105 transition-transform shadow-lg shadow-rose-200">
+                                    <Link :href="route('operator.pesanan.masuk')" class="w-8 h-8 bg-rose-600 text-white rounded-lg flex items-center justify-center hover:scale-105 transition-transform shadow-lg shadow-rose-200">
                                         <i class="fa-solid fa-chevron-right text-[10px]"></i>
                                     </Link>
                                 </div>
@@ -305,13 +305,13 @@ const handleSearch = () => {
                             </Link>
 
                             <div class="grid grid-cols-2 gap-3">
-                                <Link :href="route('operator.penjemputan', { tab: 'belum-diassign' })" class="flex flex-col items-center text-center gap-3 p-4 bg-container/50 border border-border rounded-2xl hover:bg-white hover:shadow-md transition-all group">
+                                <Link :href="route('operator.pesanan.masuk', { status: 'antri' })" class="flex flex-col items-center text-center gap-3 p-4 bg-container/50 border border-border rounded-2xl hover:bg-white hover:shadow-md transition-all group">
                                     <div class="w-10 h-10 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center text-lg group-hover:rotate-12 transition-transform">
                                         <i class="fa-solid fa-motorcycle"></i>
                                     </div>
                                     <span class="text-[9px] font-black text-text uppercase tracking-widest">Assign Jemput</span>
                                 </Link>
-                                <Link :href="route('operator.pengantaran', { tab: 'belum-diassign' })" class="flex flex-col items-center text-center gap-3 p-4 bg-container/50 border border-border rounded-2xl hover:bg-white hover:shadow-md transition-all group">
+                                <Link :href="route('operator.pesanan.masuk', { status: 'selesai' })" class="flex flex-col items-center text-center gap-3 p-4 bg-container/50 border border-border rounded-2xl hover:bg-white hover:shadow-md transition-all group">
                                     <div class="w-10 h-10 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center text-lg group-hover:rotate-12 transition-transform">
                                         <i class="fa-solid fa-truck text-lg"></i>
                                     </div>

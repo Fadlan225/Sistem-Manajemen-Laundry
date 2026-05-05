@@ -45,27 +45,6 @@ const allLinks = computed(() => ({
                 icon: 'M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4',
                 count: sidebarCounts.value.pesanan
             },
-            {
-                name: 'Penjemputan',
-                href: route('operator.penjemputan'),
-                active: route().current('operator.penjemputan'),
-                icon: 'M3 7h13v10H3V7zm13 3h3l2 3v4h-5v-7zM5 17a2 2 0 104 0 2 2 0 00-4 0zm10 0a2 2 0 104 0 2 2 0 00-4 0z',
-                count: sidebarCounts.value.penjemputan
-            },
-            {
-                name: 'Pengantaran',
-                href: route('operator.pengantaran'),
-                active: route().current('operator.pengantaran'),
-                icon: 'M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4',
-                count: sidebarCounts.value.pengantaran
-            },
-            {
-                name: 'Pembayaran',
-                href: route('operator.pembayaran'),
-                active: route().current('operator.pembayaran'),
-                icon: 'M2 5a2 2 0 012-2h16a2 2 0 012 2v3H2V5zm0 5h20v7a2 2 0 01-2 2H4a2 2 0 01-2-2v-7zm4 3h4v2H6v-2z',
-                count: sidebarCounts.value.pembayaran
-            },
         ]
     },
     kurir: {
@@ -73,13 +52,13 @@ const allLinks = computed(() => ({
             {
                 name: 'Tugas Saya',
                 href: route('kurir.dashboard'),
-                active: route().current('kurir.dashboard') && !page.url.includes('tab=riwayat'),
+                active: route().current('kurir.dashboard'),
                 icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4'
             },
             {
                 name: 'Riwayat',
-                href: route('kurir.dashboard') + '?tab=riwayat',
-                active: page.url.includes('tab=riwayat'),
+                href: route('kurir.riwayat'),
+                active: route().current('kurir.riwayat'),
                 icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'
             },
         ]

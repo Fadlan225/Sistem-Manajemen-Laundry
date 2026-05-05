@@ -66,17 +66,50 @@ class AdminDashboardController extends Controller
                 'created_at'   => $o->created_at->format('d M Y, H:i'),
             ]);
 
-        // ── 6. Tren order per 6 bulan (bar chart) ────────
-        $months = collect(range(5, 0))->map(function ($i) {
-            $month = Carbon::now()->subMonths($i);
-            $count = Order::whereYear('created_at', $month->year)
-                ->whereMonth('created_at', $month->month)
-                ->count();
+        // ── 6. Analytics Datasets (4 Charts) ────────────────
+        $last6Months = collect(range(5, 0))->reverse();
+
+        // Chart 1: Order Trend
+        $orderChart = $last6Months->map(function ($i) {
+            $date = Carbon::now()->subMonths($i);
             return [
-                'label' => $month->format('M'),
-                'value' => $count,
+                'label' => $date->format('M'),
+                'value' => Order::whereYear('created_at', $date->year)->whereMonth('created_at', $date->month)->count(),
             ];
-        });
+        })->values();
+
+        // Chart 2: Revenue Trend
+        $revenueChart = $last6Months->map(function ($i) {
+            $date = Carbon::now()->subMonths($i);
+            return [
+                'label' => $date->format('M'),
+                'value' => (float) Payment::where('status', 'paid')
+                    ->whereYear('paid_at', $date->year)
+                    ->whereMonth('paid_at', $date->month)
+                    ->sum('amount'),
+            ];
+        })->values();
+
+        // Chart 3: Order Status Distribution
+        $statusDistribution = [
+            ['label' => 'Pending',  'value' => Order::where('status', 'pending')->count(),  'color' => '#f59e0b'],
+            ['label' => 'Proses',   'value' => Order::where('status', 'diproses')->count(), 'color' => '#3b82f6'],
+            ['label' => 'Selesai',  'value' => Order::where('status', 'selesai')->count(),  'color' => '#10b981'],
+            ['label' => 'Diantar',  'value' => Order::where('status', 'diantar')->count(),  'color' => '#8b5cf6'],
+            ['label' => 'Diterima', 'value' => Order::where('status', 'diterima')->count(), 'color' => '#6366f1'],
+        ];
+
+        // Chart 4: User Growth (New Customers)
+        $userGrowthChart = $last6Months->map(function ($i) {
+            $date = Carbon::now()->subMonths($i);
+            return [
+                'label' => $date->format('M'),
+                'value' => User::where('role', 'pelanggan')
+                    ->whereYear('created_at', $date->year)
+                    ->whereMonth('created_at', $date->month)
+                    ->count(),
+            ];
+        })->values();
 
         return Inertia::render('dashboard/admin/admin', [
             'stats' => [
@@ -89,7 +122,12 @@ class AdminDashboardController extends Controller
                 'revenueTrend' => $revenueTrend,
             ],
             'recentOrders' => $recentOrders,
-            'orderChart'   => $months,
+            'charts' => [
+                'orders' => $orderChart,
+                'revenue' => $revenueChart,
+                'status' => $statusDistribution,
+                'users' => $userGrowthChart,
+            ],
             'banners'      => Banner::orderBy('created_at', 'desc')->get()->map(fn($b) => [
                 'id'        => $b->id,
                 'image_url' => asset('storage/' . $b->image),

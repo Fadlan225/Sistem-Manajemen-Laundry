@@ -1,14 +1,41 @@
 <script setup>
-import { Head, usePage, router, useForm } from '@inertiajs/vue3';
+import { Head, usePage, router, useForm, Link } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import DashboardLayout from '@/Layouts/dashboard.vue';
+import {
+  Chart as ChartJS,
+  Title,
+  Tooltip,
+  Legend,
+  BarElement,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  ArcElement,
+  Filler
+} from 'chart.js';
+import { Bar, Line, Pie } from 'vue-chartjs';
+
+ChartJS.register(
+  Title,
+  Tooltip,
+  Legend,
+  BarElement,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  ArcElement,
+  Filler
+);
 
 const user = computed(() => usePage().props.auth.user);
 
 const props = defineProps({
     stats: Object,
     recentOrders: Array,
-    orderChart: Array,
+    charts: Object, // { orders, revenue, status, users }
     banners: { type: Array, default: () => [] },
 });
 
@@ -38,6 +65,7 @@ function statusLabel(status) {
         diproses: { label: 'DIPROSES',      cls: 'text-blue-600 bg-blue-50' },
         selesai:  { label: 'SELESAI',       cls: 'text-emerald-600 bg-emerald-50' },
         diantar:  { label: 'SEDANG DIANTAR', cls: 'text-violet-600 bg-violet-50' },
+        diterima: { label: 'DITERIMA',      cls: 'text-emerald-600 bg-emerald-50' },
     };
     return map[status] ?? { label: status?.toUpperCase() ?? '-', cls: 'text-muted bg-container' };
 }
@@ -82,17 +110,87 @@ const statCards = computed(() => [
     },
 ]);
 
-// ── Chart bar heights ─────────────────────────────────────────────────
-const chartMax = computed(() => {
-    const vals = (props.orderChart ?? []).map(m => m.value);
-    return Math.max(...vals, 1);
-});
+// ── Chart Configurations ──────────────────────────────────────────────
+const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: { display: false },
+        tooltip: {
+            backgroundColor: '#1e293b',
+            titleFont: { size: 10, weight: 'bold' },
+            bodyFont: { size: 10 },
+            padding: 10,
+            cornerRadius: 4,
+            displayColors: false
+        }
+    },
+    scales: {
+        x: { grid: { display: false }, ticks: { font: { size: 9, weight: 'bold' }, color: '#94a3b8' } },
+        y: { grid: { color: '#f1f5f9', drawBorder: false }, ticks: { font: { size: 9 }, color: '#94a3b8', maxTicksLimit: 5 } }
+    }
+};
+
+const barChartData = computed(() => ({
+    labels: props.charts.orders.map(d => d.label),
+    datasets: [{
+        label: 'Pesanan',
+        data: props.charts.orders.map(d => d.value),
+        backgroundColor: '#3b82f6',
+        borderRadius: 4,
+    }]
+}));
+
+const revenueChartData = computed(() => ({
+    labels: props.charts.revenue.map(d => d.label),
+    datasets: [{
+        label: 'Pendapatan',
+        data: props.charts.revenue.map(d => d.value),
+        borderColor: '#f43f5e',
+        backgroundColor: 'rgba(244, 63, 94, 0.1)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 4,
+        pointBackgroundColor: '#f43f5e',
+    }]
+}));
+
+const userGrowthData = computed(() => ({
+    labels: props.charts.users.map(d => d.label),
+    datasets: [{
+        label: 'Pengguna Baru',
+        data: props.charts.users.map(d => d.value),
+        borderColor: '#10b981',
+        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+        fill: true,
+        tension: 0.4,
+    }]
+}));
+
+const statusChartData = computed(() => ({
+    labels: props.charts.status.map(d => d.label),
+    datasets: [{
+        data: props.charts.status.map(d => d.value),
+        backgroundColor: props.charts.status.map(d => d.color),
+        borderWidth: 0,
+    }]
+}));
+
+const pieOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: {
+            position: 'right',
+            labels: { boxWidth: 8, font: { size: 9, weight: 'bold' }, color: '#64748b' }
+        }
+    }
+};
 
 // ═══════════════════════════════════════════════════════════════════════
 //  BANNER CRUD
 // ═══════════════════════════════════════════════════════════════════════
 
-// ── Upload form ───────────────────────────────────────────────────────
 const bannerForm = useForm({
     image: null,
     is_active: true,
@@ -123,7 +221,6 @@ function submitBanner() {
     });
 }
 
-// ── Toggle active ─────────────────────────────────────────────────────
 function toggleBanner(banner) {
     router.put(
         route('admin.banners.update', banner.id),
@@ -132,7 +229,6 @@ function toggleBanner(banner) {
     );
 }
 
-// ── Delete ────────────────────────────────────────────────────────────
 const deletingId = ref(null);
 
 function deleteBanner(banner) {
@@ -144,367 +240,250 @@ function deleteBanner(banner) {
     });
 }
 
-// ── Flash messages ────────────────────────────────────────────────────
 const flash = computed(() => usePage().props.flash ?? {});
 </script>
 
 <template>
-    <Head title="Dashboard Overview - Hi Wash Laundry" />
+    <Head title="Admin Console - HiWash" />
 
-    <DashboardLayout title="Overview">
+    <DashboardLayout title="Performance Dashboard">
         <div class="space-y-10 pb-20">
 
-            <!-- ── Flash messages ─────────────────────────────────── -->
+            <!-- Flash messages -->
             <transition name="toast">
-                <div
-                    v-if="flash.success"
-                    class="fixed top-5 right-5 z-50 flex items-center gap-3 bg-emerald-600 text-white text-sm font-semibold px-5 py-3 rounded-lg shadow-xl"
-                >
-                    <i class="fa-solid fa-circle-check"></i>
-                    {{ flash.success }}
+                <div v-if="flash.success" class="fixed top-5 right-5 z-[100] bg-slate-900 text-white p-4 rounded-2xl shadow-2xl flex items-center gap-3 border border-white/10 backdrop-blur-md">
+                    <div class="w-8 h-8 bg-emerald-500 rounded-full flex items-center justify-center">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <p class="text-xs font-bold uppercase tracking-wider">{{ flash.success }}</p>
                 </div>
             </transition>
-            <transition name="toast">
-                <div
-                    v-if="flash.error"
-                    class="fixed top-5 right-5 z-50 flex items-center gap-3 bg-rose-600 text-white text-sm font-semibold px-5 py-3 rounded-lg shadow-xl"
-                >
-                    <i class="fa-solid fa-circle-exclamation"></i>
-                    {{ flash.error }}
-                </div>
-            </transition>
-
-
 
             <!-- Stat Cards -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div
-                    v-for="(item, index) in statCards"
-                    :key="index"
-                    class="bg-surface border border-border p-6 rounded-sm shadow-sm relative group hover:border-primary/50 transition-all"
-                >
-                    <div class="absolute top-3 right-3 text-[8px] font-mono font-bold text-muted/50 uppercase tracking-tighter">
-                        #Snapshot_{{ index + 1 }}
+                <div v-for="(item, index) in statCards" :key="index"
+                    class="bg-white border border-slate-100 p-6 rounded-3xl shadow-sm hover:shadow-md transition-all group relative overflow-hidden">
+                    <div class="absolute -right-4 -bottom-4 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity">
+                        <i :class="['fa-solid', item.icon]" class="text-8xl"></i>
                     </div>
-
                     <div class="flex items-center gap-4 mb-4">
-                        <div :class="[item.bg, item.color]" class="w-10 h-10 rounded-full flex items-center justify-center text-sm transition-transform group-hover:scale-110">
+                        <div :class="[item.bg, item.color]" class="w-12 h-12 rounded-2xl flex items-center justify-center text-xl shadow-inner">
                             <i :class="['fa-solid', item.icon]"></i>
                         </div>
-                        <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-muted">{{ item.label }}</span>
+                        <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">{{ item.label }}</span>
                     </div>
-
                     <div class="flex items-baseline gap-2">
-                        <h3 class="text-3xl font-black text-text tracking-tighter">{{ item.value }}</h3>
-                        <span :class="['text-[10px] font-bold px-1.5 py-0.5 rounded', item.trendCls]">{{ item.trend }}</span>
+                        <h3 class="text-3xl font-black text-slate-800 tracking-tighter">{{ item.value }}</h3>
+                        <span :class="['text-[10px] font-black px-2 py-0.5 rounded-full', item.trendCls]">{{ item.trend }}</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Order Trend Chart -->
-            <div class="bg-surface border-2 border-dashed border-border rounded-xl p-8 relative overflow-hidden">
-                <div class="flex items-center justify-between mb-10 border-b border-dashed border-border pb-4">
-                    <h3 class="text-xs font-bold uppercase tracking-[0.3em] text-text flex items-center gap-3">
-                        <i class="fa-solid fa-chart-column text-primary"></i>
-                        Tren Pesanan 6 Bulan Terakhir
-                    </h3>
-                    <div class="flex gap-2 items-center">
-                        <div class="w-2 h-2 rounded-full bg-primary animate-pulse"></div>
-                        <span class="text-[9px] font-mono text-muted uppercase tracking-widest italic">Live Data Tracking</span>
+            <!-- Analytics Grid (4 Charts) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-4 gap-6">
+                <!-- Order Trend -->
+                <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-6">
+                        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Tren Pesanan</h4>
+                        <i class="fa-solid fa-chart-simple text-blue-500"></i>
+                    </div>
+                    <div class="h-48">
+                        <Bar :data="barChartData" :options="chartOptions" />
                     </div>
                 </div>
 
-                <div class="flex items-end gap-3 h-40">
-                    <div
-                        v-for="(month, i) in (orderChart ?? [])"
-                        :key="i"
-                        class="flex-1 flex flex-col items-center gap-2 group"
-                    >
-                        <!-- bar -->
-                        <div class="w-full relative flex items-end" style="height: 100px;">
-                            <div
-                                class="w-full bg-primary/30 group-hover:bg-primary transition-colors rounded-t-sm"
-                                :style="{ height: chartMax > 0 ? ((month.value / chartMax) * 100) + '%' : '4px' }"
-                                :title="month.value + ' pesanan'"
-                            ></div>
-                        </div>
-                        <!-- value -->
-                        <span class="text-[10px] font-bold text-text">{{ month.value }}</span>
-                        <!-- label -->
-                        <span class="text-[9px] font-mono text-muted uppercase tracking-wider">{{ month.label }}</span>
+                <!-- Revenue Trend -->
+                <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-6">
+                        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Arus Pendapatan</h4>
+                        <i class="fa-solid fa-wave-square text-rose-500"></i>
                     </div>
-
-                    <!-- fallback kalau data kosong -->
-                    <div v-if="!orderChart || orderChart.length === 0" class="w-full text-center text-muted text-xs italic py-8">
-                        Belum ada data pesanan.
+                    <div class="h-48">
+                        <Line :data="revenueChartData" :options="chartOptions" />
                     </div>
                 </div>
-            </div>
 
-            <!-- Recent Orders -->
-            <div class="space-y-6">
-                <div class="flex items-center justify-between">
-                    <h3 class="text-xl font-bold italic font-serif text-text border-l-4 border-primary pl-4 uppercase tracking-tighter">
-                        Antrean Pesanan Terbaru
-                    </h3>
-                    <button
-                        class="text-[10px] font-black uppercase tracking-widest text-primary hover:underline"
-                        @click="router.visit(route('admin.orders'))"
-                    >
-                        Lihat Semua <i class="fa-solid fa-arrow-right ml-1"></i>
-                    </button>
+                <!-- User Growth -->
+                <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-6">
+                        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Pertumbuhan User</h4>
+                        <i class="fa-solid fa-user-plus text-emerald-500"></i>
+                    </div>
+                    <div class="h-48">
+                        <Line :data="userGrowthData" :options="chartOptions" />
+                    </div>
                 </div>
 
-                <div class="bg-surface border border-border rounded-sm divide-y divide-border shadow-lg">
-                    <!-- Empty state -->
-                    <div v-if="!recentOrders || recentOrders.length === 0" class="p-12 text-center space-y-3">
-                        <i class="fa-solid fa-inbox text-3xl text-muted/40"></i>
-                        <p class="text-muted text-sm italic">Belum ada pesanan masuk.</p>
+                <!-- Status Distribution -->
+                <div class="bg-white border border-slate-100 rounded-3xl p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-6">
+                        <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Status Pesanan</h4>
+                        <i class="fa-solid fa-pie-chart text-purple-500"></i>
                     </div>
-
-                    <!-- Order rows -->
-                    <div
-                        v-for="order in recentOrders"
-                        :key="order.id"
-                        class="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-container/30 transition-colors group"
-                    >
-                        <div class="flex items-center gap-5">
-                            <div class="w-12 h-12 bg-container border border-border flex flex-col items-center justify-center font-mono text-[10px] font-bold uppercase shrink-0">
-                                <span class="text-primary">INV</span>
-                                <span>#{{ String(order.id).padStart(3, '0') }}</span>
-                            </div>
-                            <div>
-                                <h4 class="font-bold text-text group-hover:text-primary transition-colors">
-                                    {{ order.customer }} — {{ order.service }}
-                                </h4>
-                                <p class="text-[11px] text-muted font-medium italic">{{ order.created_at }}</p>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center gap-6">
-                            <div class="text-right hidden sm:block">
-                                <p class="text-[10px] font-bold uppercase text-muted tracking-widest">Total</p>
-                                <p class="text-xs font-bold text-text">{{ formatRupiah(order.total_price) }}</p>
-                            </div>
-                            <div class="text-right hidden sm:block">
-                                <p class="text-[10px] font-bold uppercase text-muted tracking-widest">Status</p>
-                                <span :class="['text-[10px] font-bold px-2 py-0.5 rounded', statusLabel(order.status).cls]">
-                                    {{ statusLabel(order.status).label }}
-                                </span>
-                            </div>
-                            <button class="w-10 h-10 border border-border flex items-center justify-center text-muted hover:bg-text hover:text-white transition-all rounded-sm">
-                                <i class="fa-solid fa-arrow-right-long"></i>
-                            </button>
-                        </div>
+                    <div class="h-48">
+                        <Pie :data="statusChartData" :options="pieOptions" />
                     </div>
                 </div>
             </div>
 
-            <!-- ══════════════════════════════════════════════════════
-                  BANNER MANAGEMENT
-            ══════════════════════════════════════════════════════ -->
-            <div class="space-y-6">
-                <!-- Section header -->
-                <div class="flex items-center justify-between">
-                    <h3 class="text-xl font-bold italic font-serif text-text border-l-4 border-primary pl-4 uppercase tracking-tighter">
-                        Manajemen Banner Hero
-                    </h3>
-                    <span class="text-[10px] font-mono text-muted bg-container border border-border px-2 py-1 rounded">
-                        {{ banners.length }} banner · {{ banners.filter(b => b.is_active).length }} aktif
-                    </span>
+            <!-- Recent Orders & Banners Section -->
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                <!-- Recent Orders (2/3) -->
+                <div class="xl:col-span-2 space-y-6">
+                    <div class="flex items-center justify-between px-2">
+                        <h3 class="text-xl font-black text-slate-800 uppercase tracking-tighter">Pesanan Terbaru</h3>
+                        <Link :href="route('admin.orders')" class="text-[10px] font-black text-primary uppercase tracking-widest hover:underline">
+                            Lihat Semua <i class="fa-solid fa-chevron-right ml-1"></i>
+                        </Link>
+                    </div>
+                    <div class="bg-white border border-slate-100 rounded-[2.5rem] overflow-hidden shadow-sm">
+                        <div v-if="!recentOrders?.length" class="p-20 text-center text-slate-300">
+                            <i class="fa-solid fa-inbox text-4xl mb-4"></i>
+                            <p class="text-xs font-bold uppercase">Belum ada pesanan</p>
+                        </div>
+                        <div v-else class="divide-y divide-slate-50">
+                            <div v-for="order in recentOrders" :key="order.id" class="p-6 flex items-center justify-between group hover:bg-slate-50/50 transition-colors">
+                                <div class="flex items-center gap-5">
+                                    <div class="w-14 h-14 bg-slate-50 rounded-2xl flex flex-col items-center justify-center font-mono text-[9px] font-black uppercase text-slate-400 group-hover:bg-white group-hover:shadow-md transition-all">
+                                        <span class="text-primary">INV</span>
+                                        <span class="text-slate-800">#{{ String(order.id).padStart(3, '0') }}</span>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-black text-slate-800 group-hover:text-primary transition-colors text-sm uppercase tracking-tight">{{ order.customer }}</h4>
+                                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-tighter mt-0.5">{{ order.service }} — {{ order.created_at }}</p>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-6">
+                                    <div class="text-right hidden sm:block">
+                                        <p class="text-[9px] font-black text-slate-300 uppercase tracking-widest">Nominal</p>
+                                        <p class="text-sm font-black text-slate-800">{{ formatRupiah(order.total_price) }}</p>
+                                    </div>
+                                    <span :class="['text-[10px] font-black px-3 py-1 rounded-full', statusLabel(order.status).cls]">
+                                        {{ statusLabel(order.status).label }}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Banner Management (1/3) -->
+                <div class="space-y-6">
+                    <div class="flex items-center justify-between px-2">
+                        <h3 class="text-xl font-black text-slate-800 uppercase tracking-tighter">Hero Banners</h3>
+                        <span class="text-[10px] font-black text-slate-400 bg-slate-50 px-3 py-1 rounded-full uppercase">{{ banners.length }} Total</span>
+                    </div>
 
-                    <!-- ── Upload card ─────────────────────────────────── -->
-                    <div class="lg:col-span-1 bg-surface border border-border rounded-xl p-6 space-y-5 shadow-sm">
-                        <div class="flex items-center gap-3">
-                            <div class="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs">
+                    <!-- Upload Form -->
+                    <div class="bg-slate-900 text-white rounded-[2.5rem] p-6 shadow-xl shadow-slate-200">
+                        <div class="flex items-center gap-3 mb-6">
+                            <div class="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-primary">
                                 <i class="fa-solid fa-cloud-arrow-up"></i>
                             </div>
-                            <p class="text-xs font-bold uppercase tracking-widest text-text">Upload Banner Baru</p>
+                            <p class="text-[10px] font-black uppercase tracking-widest">Tambah Banner Baru</p>
                         </div>
 
-                        <form @submit.prevent="submitBanner" class="space-y-4" enctype="multipart/form-data">
-
-                            <!-- File drop zone -->
-                            <label
-                                for="banner-file-input"
-                                class="flex flex-col items-center justify-center w-full h-44 rounded-xl border-2 border-dashed border-border hover:border-primary cursor-pointer transition-colors relative overflow-hidden group bg-container/30"
-                            >
-                                <!-- Preview -->
-                                <img
-                                    v-if="previewUrl"
-                                    :src="previewUrl"
-                                    alt="Preview"
-                                    class="absolute inset-0 w-full h-full object-cover rounded-xl"
-                                />
-                                <!-- Overlay when preview exists -->
-                                <div
-                                    :class="[
-                                        'absolute inset-0 flex flex-col items-center justify-center gap-2 transition-opacity duration-200 rounded-xl',
-                                        previewUrl ? 'bg-black/50 opacity-0 group-hover:opacity-100' : 'bg-transparent opacity-100'
-                                    ]"
-                                >
-                                    <i class="fa-solid fa-image text-2xl" :class="previewUrl ? 'text-white' : 'text-muted/50'"></i>
-                                    <span class="text-[11px] font-semibold" :class="previewUrl ? 'text-white' : 'text-muted'">
-                                        {{ previewUrl ? 'Klik untuk ganti' : 'Klik atau drag gambar di sini' }}
-                                    </span>
-                                    <span class="text-[10px]" :class="previewUrl ? 'text-white/70' : 'text-muted/70'">JPG, PNG, WEBP — maks 4 MB</span>
-                                </div>
-
-                                <input
-                                    id="banner-file-input"
-                                    ref="fileInput"
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp,image/gif"
-                                    class="sr-only"
-                                    @change="onFileChange"
-                                />
-                            </label>
-
-                            <!-- Validation error -->
-                            <p v-if="bannerForm.errors.image" class="text-rose-500 text-[11px] font-semibold flex items-center gap-1">
-                                <i class="fa-solid fa-triangle-exclamation"></i>
-                                {{ bannerForm.errors.image }}
-                            </p>
-
-                            <!-- Active toggle -->
-                            <label class="flex items-center justify-between cursor-pointer group select-none">
-                                <span class="text-xs font-semibold text-text">Langsung Aktif</span>
-                                <div class="relative">
-                                    <input type="checkbox" v-model="bannerForm.is_active" class="sr-only peer" />
-                                    <div class="w-10 h-5 bg-border peer-checked:bg-primary rounded-full transition-colors"></div>
-                                    <div class="absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform peer-checked:translate-x-5"></div>
+                        <form @submit.prevent="submitBanner" class="space-y-4">
+                            <label class="block group cursor-pointer">
+                                <div class="relative h-40 rounded-[2rem] border-2 border-dashed border-white/20 group-hover:border-primary/50 transition-all overflow-hidden flex flex-col items-center justify-center gap-3 bg-white/5">
+                                    <img v-if="previewUrl" :src="previewUrl" class="absolute inset-0 w-full h-full object-cover opacity-60" />
+                                    <div class="relative z-10 text-center">
+                                        <i class="fa-solid fa-image text-3xl mb-2" :class="previewUrl ? 'text-white' : 'text-white/20'"></i>
+                                        <p class="text-[10px] font-black uppercase tracking-widest text-white/40 group-hover:text-white transition-colors">
+                                            {{ previewUrl ? 'Ganti Gambar' : 'Pilih File Banner' }}
+                                        </p>
+                                    </div>
+                                    <input type="file" ref="fileInput" class="hidden" @change="onFileChange" accept="image/*" />
                                 </div>
                             </label>
 
-                            <!-- Actions -->
-                            <div class="flex gap-2">
-                                <button
-                                    type="submit"
-                                    :disabled="!bannerForm.image || bannerForm.processing"
-                                    class="flex-1 flex items-center justify-center gap-2 py-2.5 bg-primary text-white text-xs font-bold uppercase tracking-widest rounded-lg hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
-                                >
-                                    <i v-if="!bannerForm.processing" class="fa-solid fa-cloud-arrow-up"></i>
-                                    <i v-else class="fa-solid fa-spinner animate-spin"></i>
-                                    {{ bannerForm.processing ? 'Mengupload...' : 'Upload Banner' }}
+                            <div class="flex items-center justify-between bg-white/5 p-3 rounded-2xl">
+                                <span class="text-[10px] font-black text-white/40 uppercase tracking-widest">Langsung Aktifkan</span>
+                                <button type="button" @click="bannerForm.is_active = !bannerForm.is_active" 
+                                    class="w-10 h-6 rounded-full transition-all relative p-1"
+                                    :class="bannerForm.is_active ? 'bg-emerald-500' : 'bg-white/10'">
+                                    <div class="w-4 h-4 bg-white rounded-full transition-transform" :class="bannerForm.is_active ? 'translate-x-4' : 'translate-x-0'"></div>
                                 </button>
+                            </div>
 
-                                <button
-                                    v-if="previewUrl"
-                                    type="button"
-                                    @click="clearFile"
-                                    class="px-3 py-2.5 border border-border text-muted text-xs rounded-lg hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 transition-all"
-                                    title="Batal"
-                                >
-                                    <i class="fa-solid fa-xmark"></i>
+                            <div class="flex gap-2">
+                                <button type="submit" :disabled="!bannerForm.image || bannerForm.processing"
+                                    class="flex-1 py-4 bg-primary text-white text-[10px] font-black uppercase tracking-widest rounded-2xl hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-30 disabled:hover:scale-100 shadow-lg shadow-primary/20">
+                                    <i v-if="bannerForm.processing" class="fa-solid fa-spinner animate-spin mr-2"></i>
+                                    {{ bannerForm.processing ? 'Sedang Proses...' : 'Upload & Publish' }}
+                                </button>
+                                <button v-if="previewUrl" type="button" @click="clearFile" class="w-12 h-14 flex items-center justify-center rounded-2xl bg-white/5 hover:bg-rose-500/20 text-white/40 hover:text-rose-500 transition-all">
+                                    <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </div>
                         </form>
                     </div>
 
-                    <!-- ── Banner grid ──────────────────────────────────── -->
-                    <div class="lg:col-span-2 space-y-4">
-
-                        <!-- Empty state -->
-                        <div
-                            v-if="banners.length === 0"
-                            class="h-full min-h-[12rem] flex flex-col items-center justify-center gap-3 bg-container/30 border-2 border-dashed border-border rounded-xl text-center p-8"
-                        >
-                            <i class="fa-solid fa-images text-3xl text-muted/30"></i>
-                            <p class="text-muted text-sm font-medium">Belum ada banner. Upload gambar pertama Anda!</p>
-                        </div>
-
-                        <!-- Banner items -->
-                        <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <div
-                                v-for="banner in banners"
-                                :key="banner.id"
-                                class="relative group rounded-xl overflow-hidden border border-border shadow-sm bg-surface transition-all hover:shadow-md hover:border-primary/40"
-                                :class="{ 'opacity-60': !banner.is_active }"
-                            >
-                                <!-- Thumbnail -->
-                                <div class="relative h-36 bg-container overflow-hidden">
-                                    <img
-                                        :src="banner.image_url"
-                                        :alt="`Banner #${banner.id}`"
-                                        class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                    />
-
-                                    <!-- Status badge -->
-                                    <div class="absolute top-2 left-2">
-                                        <span
-                                            :class="[
-                                                'text-[10px] font-bold px-2 py-0.5 rounded-full',
-                                                banner.is_active
-                                                    ? 'bg-emerald-500 text-white'
-                                                    : 'bg-gray-500 text-white'
-                                            ]"
-                                        >
-                                            {{ banner.is_active ? 'AKTIF' : 'NONAKTIF' }}
-                                        </span>
-                                    </div>
-
-                                    <!-- ID badge -->
-                                    <div class="absolute top-2 right-2 text-[9px] font-mono font-bold bg-black/40 text-white px-1.5 py-0.5 rounded backdrop-blur-sm">
-                                        #{{ String(banner.id).padStart(3, '0') }}
-                                    </div>
+                    <!-- Banner List -->
+                    <div class="space-y-3 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+                        <div v-for="banner in banners" :key="banner.id" 
+                            class="bg-white border border-slate-100 rounded-3xl p-3 shadow-sm hover:shadow-md transition-all flex items-center gap-4 group">
+                            <div class="w-24 h-24 rounded-2xl overflow-hidden bg-slate-50 relative shrink-0 shadow-inner">
+                                <img :src="banner.image_url" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                                <div class="absolute top-1 left-1">
+                                    <div :class="banner.is_active ? 'bg-emerald-500' : 'bg-slate-300'" class="w-2.5 h-2.5 rounded-full border-2 border-white"></div>
                                 </div>
-
-                                <!-- Actions row -->
-                                <div class="flex items-center justify-between px-3 py-2.5 gap-2">
-                                    <span class="text-[10px] text-muted font-mono truncate">{{ banner.created_at }}</span>
-
-                                    <div class="flex items-center gap-2 shrink-0">
-                                        <!-- Toggle active -->
-                                        <button
-                                            @click="toggleBanner(banner)"
-                                            :title="banner.is_active ? 'Nonaktifkan' : 'Aktifkan'"
-                                            :class="[
-                                                'w-7 h-7 rounded-lg flex items-center justify-center text-xs transition-all',
-                                                banner.is_active
-                                                    ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
-                                                    : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                                            ]"
-                                        >
-                                            <i :class="banner.is_active ? 'fa-solid fa-toggle-on' : 'fa-solid fa-toggle-off'"></i>
-                                        </button>
-
-                                        <!-- Delete -->
-                                        <button
-                                            @click="deleteBanner(banner)"
-                                            :disabled="deletingId === banner.id"
-                                            title="Hapus banner"
-                                            class="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 hover:bg-rose-100 flex items-center justify-center text-xs transition-all disabled:opacity-40"
-                                        >
-                                            <i v-if="deletingId !== banner.id" class="fa-solid fa-trash"></i>
-                                            <i v-else class="fa-solid fa-spinner animate-spin"></i>
-                                        </button>
-                                    </div>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-[9px] font-black text-slate-300 uppercase tracking-tighter mb-1">Upload on {{ banner.created_at }}</p>
+                                <h5 class="text-[10px] font-black text-slate-800 uppercase truncate">Banner #{{ String(banner.id).padStart(3, '0') }}</h5>
+                                <div class="flex items-center gap-2 mt-2">
+                                    <button @click="toggleBanner(banner)" 
+                                        :class="banner.is_active ? 'text-emerald-500 bg-emerald-50 hover:bg-emerald-100' : 'text-slate-400 bg-slate-50 hover:bg-slate-100'"
+                                        class="px-3 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all">
+                                        {{ banner.is_active ? 'Active' : 'Draft' }}
+                                    </button>
+                                    <button @click="deleteBanner(banner)" :disabled="deletingId === banner.id"
+                                        class="w-8 h-8 flex items-center justify-center rounded-xl bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white transition-all shadow-sm">
+                                        <i v-if="deletingId !== banner.id" class="fa-solid fa-trash-can text-[10px]"></i>
+                                        <i v-else class="fa-solid fa-spinner animate-spin text-[10px]"></i>
+                                    </button>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-            <!-- ── /Banner Management ─────────────────────────────── -->
 
         </div>
     </DashboardLayout>
 </template>
 
 <style scoped>
+.animate-in {
+    animation: fadeIn 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.custom-scrollbar::-webkit-scrollbar {
+    width: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #e2e8f0;
+    border-radius: 10px;
+}
+
+/* Toast animation */
+.toast-enter-active { transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.toast-leave-active  { transition: all 0.3s ease; }
+.toast-enter-from    { opacity: 0; transform: scale(0.9) translateY(20px); }
+.toast-leave-to      { opacity: 0; transform: scale(0.9) translateX(20px); }
+
 .font-serif {
     font-family: 'DM Serif Display', serif;
 }
 .font-mono {
     font-family: 'Space Mono', monospace;
 }
-
-/* Toast animation */
-.toast-enter-active { transition: all 0.35s ease; }
-.toast-leave-active  { transition: all 0.25s ease; }
-.toast-enter-from    { opacity: 0; transform: translateY(-12px) translateX(8px); }
-.toast-leave-to      { opacity: 0; transform: translateX(16px); }
 </style>

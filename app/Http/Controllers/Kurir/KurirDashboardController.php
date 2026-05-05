@@ -297,4 +297,67 @@ class KurirDashboardController extends Controller
             ],
         ]);
     }
+
+    public function riwayat(Request $request)
+    {
+        $search = $request->input('search', '');
+        $dateFilter = $request->input('date', '');
+        $courierId = auth()->id();
+
+        $query = Delivery::with(['order.user', 'order.orderItems', 'order.service'])
+            ->where('courier_id', $courierId)
+            ->where('status', 'selesai');
+
+        if ($dateFilter) {
+            $query->whereDate('updated_at', $dateFilter);
+        }
+
+        if ($search) {
+            $isInvoiceSearch = stripos($search, 'INV-') !== false;
+            $query->where(function ($q) use ($search, $isInvoiceSearch) {
+                $q->whereHas('order.user', fn($u) => $u->where('name', 'like', "%{$search}%"))
+                  ->orWhereHas('order.user', fn($u) => $u->where('phone', 'like', "%{$search}%"))
+                  ->orWhereHas('order', fn($o) => $o->where('id', 'like', "%{$search}%"));
+                if ($isInvoiceSearch) {
+                    $parts = explode('-', $search);
+                    $orderId = (int) end($parts);
+                    if ($orderId > 0) {
+                        $q->orWhereHas('order', fn($o) => $o->where('id', $orderId));
+                    }
+                }
+            });
+        }
+
+        $query->orderBy('updated_at', 'desc');
+
+        $deliveries = $query->paginate(15)->withQueryString()->through(function ($d) {
+            return [
+                'id' => $d->id,
+                'invoice' => 'INV-' . $d->order->created_at->format('Ymd') . '-' . str_pad($d->order_id, 4, '0', STR_PAD_LEFT),
+                'name' => $d->order->user->name ?? 'Pelanggan',
+                'address' => $d->type === 'delivery' ? ($d->order->delivery_address ?? $d->order->pickup_address ?? '-') : ($d->order->pickup_address ?? '-'),
+                'type' => $d->type,
+                'completed_at' => $d->updated_at->translatedFormat('d M Y, H:i'),
+                'service_name' => $d->order->service->name ?? '-',
+                'order_db_id' => $d->order_id,
+                'notes' => $d->notes ?? '-',
+                'proof_image' => $d->proof_image ? asset('storage/' . $d->proof_image) : null,
+            ];
+        });
+
+        $stats = [
+            'total' => Delivery::where('courier_id', $courierId)->where('status', 'selesai')->count(),
+            'pickup' => Delivery::where('courier_id', $courierId)->where('status', 'selesai')->where('type', 'pickup')->count(),
+            'delivery' => Delivery::where('courier_id', $courierId)->where('status', 'selesai')->where('type', 'delivery')->count(),
+        ];
+
+        return Inertia::render('dashboard/kurir/riwayat', [
+            'deliveries' => $deliveries,
+            'stats' => $stats,
+            'filters' => [
+                'search' => $search,
+                'date' => $dateFilter,
+            ]
+        ]);
+    }
 }
