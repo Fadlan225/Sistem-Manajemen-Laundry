@@ -47,10 +47,10 @@ class PesananMasukController extends Controller
                     }
                 });
             })
-            ->when($reportMode === 'harian' && $date, fn($q) => $q->whereDate('created_at', $date))
-            ->when($reportMode === 'bulanan', fn($q) => $q->whereYear('created_at', $year)->whereMonth('created_at', $month))
-            ->when($reportMode === 'tahunan', fn($q) => $q->whereYear('created_at', $year))
-            ->when($status, function($q) use($status) { return $status === 'menunggu' ? $q->whereIn('status', ['dibuat', 'antri']) : $q->where('status', $status); })
+            ->when($reportMode === 'harian' && $date, fn($q) => $q->whereDate('orders.created_at', $date))
+            ->when($reportMode === 'bulanan', fn($q) => $q->whereYear('orders.created_at', $year)->whereMonth('orders.created_at', $month))
+            ->when($reportMode === 'tahunan', fn($q) => $q->whereYear('orders.created_at', $year))
+            ->when($status, function($q) use($status) { return $status === 'menunggu' ? $q->whereIn('orders.status', ['dibuat', 'antri']) : $q->where('orders.status', $status); })
             ->select('orders.*')
             ->leftJoin('deliveries', function ($join) {
                 $join->on('orders.id', '=', 'deliveries.order_id')
