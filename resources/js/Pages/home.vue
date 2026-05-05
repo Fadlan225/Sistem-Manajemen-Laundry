@@ -31,13 +31,7 @@ defineProps({
         </div>
 
         <!-- Responsive Prototype Ribbon -->
-        <div class="fixed top-0 right-0 z-[9999] pointer-events-none select-none overflow-hidden w-24 h-24 sm:w-32 sm:h-32">
-            <div class="absolute top-5 -right-8 sm:top-7 sm:-right-8 bg-[#E30613] text-white px-8 sm:px-10 py-1 sm:py-1.5 rotate-45 shadow-xl border-y border-white/20">
-                <span class="text-[8px] sm:text-[10px] font-black uppercase tracking-widest text-center block w-full">
-                    PROTOTYPE
-                </span>
-            </div>
-        </div>
+
         <HeroSection :banners="banners" :stats="stats" :averageRating="averageRating" :totalReviews="totalReviews" />
         <!-- <AboutSection /> -->
         <LayananSection :services="serviceList" />
