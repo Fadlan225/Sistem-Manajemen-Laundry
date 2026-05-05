@@ -43,9 +43,10 @@ const groupedOrders = computed(() => {
     const groups = {};
     if (!props.orders.data) return groups;
 
+    // 1. Group by Month and Date
     props.orders.data.forEach(o => {
-        // Use created_at if possible for accurate grouping, fallback to o.date
-        const dateObj = o.created_at ? new Date(o.created_at) : new Date();
+        // Prefer scheduled_at for grouping/sorting if it exists
+        const dateObj = o.scheduled_at ? new Date(o.scheduled_at) : (o.created_at ? new Date(o.created_at) : new Date());
 
         const monthKey = dateObj.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
         const dateKey = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -54,6 +55,18 @@ const groupedOrders = computed(() => {
         if (!groups[monthKey][dateKey]) groups[monthKey][dateKey] = [];
         groups[monthKey][dateKey].push(o);
     });
+
+    // 2. Sort items within each date group by time (Ascending)
+    Object.keys(groups).forEach(mKey => {
+        Object.keys(groups[mKey]).forEach(dKey => {
+            groups[mKey][dKey].sort((a, b) => {
+                const timeA = a.scheduled_at ? new Date(a.scheduled_at) : new Date(a.created_at);
+                const timeB = b.scheduled_at ? new Date(b.scheduled_at) : new Date(b.created_at);
+                return timeA - timeB;
+            });
+        });
+    });
+
     return groups;
 });
 
@@ -771,9 +784,17 @@ const getNextStatusLabel = (o) => {
 
 const isScheduledForFuture = (o) => {
     if (!o.scheduled_at) return false;
+    
     const scheduled = new Date(o.scheduled_at);
     const now = new Date();
-    return scheduled > now;
+
+    // Reset both to midnight for day-only comparison
+    const scheduledDay = new Date(scheduled.getFullYear(), scheduled.getMonth(), scheduled.getDate());
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    // If scheduled day is strictly after today, it's future.
+    // If scheduled day is today or in the past, it's NOT future (allow processing).
+    return scheduledDay > today;
 };
 
 const formatScheduledTime = (isoString) => {
