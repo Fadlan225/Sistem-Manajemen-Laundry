@@ -1226,8 +1226,8 @@ async function unduhPDF(o) {
                                             'w-4 h-4 rounded-full border-2 transition-all duration-500 relative z-10 flex items-center justify-center',
                                             getOrderStepIndex(o) >= i ? 'bg-primary border-primary scale-110 shadow-[0_0_10px_rgba(227,6,19,0.4)]' : 'bg-white border-gray-200'
                                         ]">
-                                            <i v-if="getOrderStepIndex(o) > i" class="fa-solid fa-check text-[7px] text-white"></i>
-                                            <div v-if="getOrderStepIndex(o) === i" class="absolute inset-0 rounded-full animate-ping bg-primary opacity-30"></div>
+                                            <i v-if="getOrderStepIndex(o) > i || (getOrderStepIndex(o) === i && o.status === 'diterima')" class="fa-solid fa-check text-[7px] text-white"></i>
+                                            <div v-if="getOrderStepIndex(o) === i && o.status !== 'diterima'" class="absolute inset-0 rounded-full animate-ping bg-primary opacity-30"></div>
                                         </div>
                                         <!-- Step Labels -->
                                         <div :class="[
@@ -1894,12 +1894,12 @@ async function unduhPDF(o) {
                                         <div
                                             class="w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-black transition-all duration-500 border-2"
                                             :class="[
-                                                detailStepIndex === index ? 'bg-white border-[#E30613] text-[#E30613] scale-110 shadow-lg' :
-                                                detailStepIndex > index ? 'bg-[#E30613] border-[#E30613] text-white' :
+                                                (detailStepIndex === index && viewingOrder.status !== 'diterima') ? 'bg-white border-[#E30613] text-[#E30613] scale-110 shadow-lg' :
+                                                (detailStepIndex > index || (detailStepIndex === index && viewingOrder.status === 'diterima')) ? 'bg-[#E30613] border-[#E30613] text-white' :
                                                 'bg-gray-100 border-gray-200 text-gray-400'
                                             ]"
                                         >
-                                            <i v-if="detailStepIndex > index" class="fas fa-check"></i>
+                                            <i v-if="detailStepIndex > index || (detailStepIndex === index && viewingOrder.status === 'diterima')" class="fas fa-check"></i>
                                             <span v-else>{{ index + 1 }}</span>
                                         </div>
                                         <span

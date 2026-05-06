@@ -559,12 +559,12 @@ const estimatedTotalCostText = computed(() => {
                     <div
                         class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-black transition-all duration-500 border-2"
                         :class="[
-                            getStepIndex() === index ? 'bg-white border-[#E30613] text-[#E30613] scale-110 shadow-lg' :
-                            getStepIndex() > index ? 'bg-[#E30613] border-[#E30613] text-white' :
+                            (getStepIndex() === index && order.dbStatus !== 'diterima') ? 'bg-white border-[#E30613] text-[#E30613] scale-110 shadow-lg' :
+                            (getStepIndex() > index || (getStepIndex() === index && order.dbStatus === 'diterima')) ? 'bg-[#E30613] border-[#E30613] text-white' :
                             'bg-gray-100 border-gray-200 text-gray-400'
                         ]"
                     >
-                        <i v-if="getStepIndex() > index" class="fas fa-check"></i>
+                        <i v-if="getStepIndex() > index || (getStepIndex() === index && order.dbStatus === 'diterima')" class="fas fa-check"></i>
                         <span v-else>{{ index + 1 }}</span>
                     </div>
                     <span
