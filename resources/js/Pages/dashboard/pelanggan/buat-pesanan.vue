@@ -41,9 +41,16 @@ const form = useForm({
 // Apply prefill if coming from reorder
 onMounted(() => {
     if (props.prefill) {
-        form.service_id     = props.prefill.service_id;
-        form.delivery_type  = props.prefill.delivery_type;
-        form.pickup_address = props.prefill.pickup_address ?? '';
+        form.service_id         = props.prefill.service_id;
+        form.delivery_type      = props.prefill.delivery_type;
+        form.pickup_address     = props.prefill.pickup_address ?? '';
+        form.payment_preference = props.prefill.payment_preference ?? 'cash';
+        form.extra_services     = props.prefill.extra_services ?? [];
+        form.item_qty           = props.prefill.item_qty ?? 1;
+        form.estimated_weight   = props.prefill.estimated_weight ?? '';
+        
+        // Jump to Step 3 (Jadwal & Alamat) since other details are pre-filled
+        currentStep.value = 3;
     }
 });
 

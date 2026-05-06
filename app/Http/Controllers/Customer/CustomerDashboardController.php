@@ -444,6 +444,17 @@ class CustomerDashboardController extends Controller
                     'service_id' => $prevOrder->service_id,
                     'delivery_type' => $deliveryType,
                     'pickup_address' => $prevOrder->pickup_address,
+                    'payment_preference' => $prevOrder->payments->first()?->method ?? 'cash',
+                    'extra_services' => $prevOrder->orderItems->first()?->extras->pluck('type')->toArray() ?? [],
+                    'item_qty' => $prevOrder->orderItems->first()?->qty ?? 1,
+                    'estimated_weight' => $prevOrder->orderItems->first()?->estimated_weight_option 
+                        ? array_search($prevOrder->orderItems->first()->estimated_weight_option, [
+                            '<3' => 'kurang_dari_3',
+                            '3-5' => '3_sampai_5',
+                            '5-10' => '5_sampai_10',
+                            '>10' => 'lebih_dari_10',
+                        ]) 
+                        : '',
                 ];
                 // Set the service context to the previous order's service
                 $service = $prevOrder->service;
