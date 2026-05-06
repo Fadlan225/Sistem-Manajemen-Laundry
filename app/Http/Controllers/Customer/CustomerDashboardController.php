@@ -301,10 +301,10 @@ class CustomerDashboardController extends Controller
             ->where('user_id', $request->user()->id)
             ->findOrFail($id);
 
-        // Only selesai orders can be reviewed
-        if ($order->status !== 'selesai') {
+        // Only selesai or diterima orders can be reviewed
+        if (!in_array($order->status, ['selesai', 'diterima'])) {
             return redirect()->route('pelanggan.aktivitas.detail', $id)
-                ->with('error', 'Pesanan belum selesai.');
+                ->with('error', 'Pesanan belum selesai atau belum diterima.');
         }
 
         // Check if already reviewed
@@ -336,7 +336,7 @@ class CustomerDashboardController extends Controller
 
         $order = Order::with('service')
             ->where('user_id', $request->user()->id)
-            ->where('status', 'selesai')
+            ->whereIn('status', ['selesai', 'diterima'])
             ->findOrFail($id);
 
         // Prevent duplicate reviews
