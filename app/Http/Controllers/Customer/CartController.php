@@ -162,7 +162,7 @@ class CartController extends Controller
             'order_id' => $order->id,
             'amount'   => 0,
             'method'   => $validated['payment_preference'],
-            'status'   => 'dibuat',
+            'status'   => 'pending',
         ]);
 
         $scheduledAt = Carbon::parse($validated['pickup_date'] . ' ' . $validated['pickup_time']);
@@ -171,7 +171,7 @@ class CartController extends Controller
             Delivery::create([
                 'order_id'     => $order->id,
                 'courier_id'   => null,
-                'status'       => 'dibuat', // Use pending for cart
+                'status'       => 'pending', // Use pending for cart
                 'type'         => 'pickup',
                 'scheduled_at' => $scheduledAt,
                 'notes'        => $validated['courier_notes'] ?? null,
@@ -181,7 +181,7 @@ class CartController extends Controller
             Delivery::create([
                 'order_id'   => $order->id,
                 'courier_id' => null,
-                'status'     => 'dibuat', // Use pending for cart
+                'status'     => 'pending', // Use pending for cart
                 'type'       => 'delivery',
             ]);
         }
