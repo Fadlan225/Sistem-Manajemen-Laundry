@@ -42,7 +42,7 @@ class HomeController extends Controller
             'created_at' => $r->created_at->diffForHumans(),
         ]);
 
-        $totalOrders = Order::where('status', 'selesai')->count();
+        $totalOrders = Order::where('status', 'diterima')->count();
         $totalCustomers = User::where('role', 'pelanggan')->count();
         $happyCustomerPct = $totalReviews > 0
             ? round(($reviews->where('rating', '>=', 4)->count() / $totalReviews) * 100)
