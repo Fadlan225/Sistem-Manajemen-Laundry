@@ -508,7 +508,7 @@ onMounted(() => {
             <!-- ── Desktop Top Bar ────────────────────────────────── -->
             <div class="hidden lg:flex justify-between items-center h-12">
                 <Link :href="route('home')" class="flex items-center opacity-90 hover:opacity-100 transition">
-                    <img src="/logo.png" alt="HiWash Logo" class="h-9 w-9 rounded-full">
+                    <img src="/logo.png" alt="HiWash Logo" class="h-12 w-12 rounded-full">
                 </Link>
 
                 <div class="flex items-center gap-8 text-[13px] font-medium tracking-wide">
