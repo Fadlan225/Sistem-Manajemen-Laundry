@@ -414,10 +414,10 @@ onMounted(() => {
                     </transition>
                 </Teleport>
 
-                <div class="flex items-center gap-2 sm:gap-3">
+                <div v-if="$page.props.auth.user" class="flex items-center gap-2 sm:gap-3">
                     <!-- CART BUTTON MOBILE -->
                     <Link
-                        :href="$page.props.auth.user ? route('pelanggan.keranjang') : route('login')"
+                        :href="route('pelanggan.keranjang')"
                         class="w-10 h-10 flex items-center justify-center bg-white/10 rounded-xl active:scale-95 transition-transform relative"
                         aria-label="Keranjang"
                     >
@@ -513,9 +513,9 @@ onMounted(() => {
 
                 <div class="flex items-center gap-8 text-[13px] font-medium tracking-wide">
                     <Link :href="route('home')" @click="activeSection = 'beranda'" :class="[activeSection === 'beranda' ? 'text-secondary' : 'text-white/70 hover:text-white']">Beranda</Link>
-                    <Link :href="route('pelanggan.aktivitas')" @click="activeSection = 'aktivitas'" :class="[activeSection === 'aktivitas' ? 'text-secondary' : 'text-white/70 hover:text-white']">Aktivitas</Link>
+                    <Link v-if="$page.props.auth.user" :href="route('pelanggan.aktivitas')" @click="activeSection = 'aktivitas'" :class="[activeSection === 'aktivitas' ? 'text-secondary' : 'text-white/70 hover:text-white']">Aktivitas</Link>
                     <Link :href="route('pelanggan.lacak')" @click="activeSection = 'lacak'" :class="[activeSection === 'lacak' ? 'text-secondary' : 'text-white/70 hover:text-white']">Lacak Pesanan</Link>
-                    <Link :href="route('pelanggan.daftar-layanan')" @click="activeSection = 'daftar-layanan'" :class="[activeSection === 'daftar-layanan' ? 'text-secondary' : 'text-white/70 hover:text-white']">Pesan Sekarang</Link>
+                    <Link v-if="$page.props.auth.user" :href="route('pelanggan.daftar-layanan')" @click="activeSection = 'daftar-layanan'" :class="[activeSection === 'daftar-layanan' ? 'text-secondary' : 'text-white/70 hover:text-white']">Pesan Sekarang</Link>
                 </div>
 
                 <div class="flex items-center gap-3">
@@ -691,10 +691,10 @@ onMounted(() => {
                         </template>
                     </div>
 
-                    <div class="flex items-center gap-3">
+                    <div v-if="$page.props.auth.user" class="flex items-center gap-3">
                         <!-- CART BUTTON DESKTOP -->
                         <Link
-                            :href="$page.props.auth.user ? route('pelanggan.keranjang') : route('login')"
+                            :href="route('pelanggan.keranjang')"
                             class="w-10 h-10 hidden lg:flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-xl active:scale-95 transition-all group relative"
                             aria-label="Keranjang"
                         >
@@ -812,6 +812,7 @@ onMounted(() => {
 
         <!-- AKTIVITAS -->
         <Link
+            v-if="$page.props.auth.user"
             :href="route('pelanggan.aktivitas')"
             @click="activeSection = 'aktivitas'"
             class="flex flex-col items-center justify-center flex-1 gap-1 transition"
@@ -822,7 +823,7 @@ onMounted(() => {
         </Link>
 
         <!-- CENTER CTA (PESAN) -->
-        <div class="flex-1 flex justify-center relative">
+        <div v-if="$page.props.auth.user" class="flex-1 flex justify-center relative">
             <Link
                 :href="route('pelanggan.daftar-layanan')"
                 class="absolute -top-7 flex flex-col items-center"
