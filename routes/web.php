@@ -2,12 +2,15 @@
 
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserAddressController;
+use App\Http\Controllers\LocationController;
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\AdminDashboardController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\ServiceController;
 use App\Http\Controllers\Admin\DeliveryController;
 use App\Http\Controllers\Admin\BannerController;
+use App\Http\Controllers\Admin\BranchController as AdminBranchController;
 use App\Http\Controllers\Customer\CustomerDashboardController;
 use App\Http\Controllers\Customer\CustomerOrderController;
 use App\Http\Controllers\Customer\CartController;
@@ -69,6 +72,12 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::post('/banners', [BannerController::class, 'store'])->name('banners.store');
         Route::put('/banners/{banner}', [BannerController::class, 'update'])->name('banners.update');
         Route::delete('/banners/{banner}', [BannerController::class, 'destroy'])->name('banners.destroy');
+
+        // Branches
+        Route::get('/cabang', [AdminBranchController::class, 'index'])->name('branches');
+        Route::post('/cabang', [AdminBranchController::class, 'store'])->name('branches.store');
+        Route::put('/cabang/{branch}', [AdminBranchController::class, 'update'])->name('branches.update');
+        Route::delete('/cabang/{branch}', [AdminBranchController::class, 'destroy'])->name('branches.destroy');
     });
 
 
@@ -116,12 +125,20 @@ Route::middleware(['auth', 'verified', 'role:kurir'])
 //  Pelanggan Dashboard
 // ─────────────────────────────────────────────
 
+// ─────────────────────────────────────────────
+//  Public Tracking Routes
+// ─────────────────────────────────────────────
+Route::prefix('pelanggan')->name('pelanggan.')->group(function () {
+    Route::get('/lacak-pesanan', [CustomerDashboardController::class, 'lacakPesanan'])->name('lacak');
+    Route::post('/lacak-pesanan', [CustomerDashboardController::class, 'cariPesanan'])->name('lacak.post');
+    Route::get('/aktivitas/{id}', [CustomerDashboardController::class, 'detailAktivitas'])->name('aktivitas.detail');
+});
+
 Route::middleware(['auth', 'verified'])
     ->prefix('pelanggan')
     ->name('pelanggan.')
     ->group(function () {
         Route::get('/aktivitas', [CustomerDashboardController::class, 'aktivitas'])->name('aktivitas');
-        Route::get('/aktivitas/{id}', [CustomerDashboardController::class, 'detailAktivitas'])->name('aktivitas.detail');
         Route::get('/aktivitas/{id}/ulasan', [CustomerDashboardController::class, 'ulasanAktivitas'])->name('aktivitas.ulasan');
         Route::post('/aktivitas/{id}/ulasan', [CustomerDashboardController::class, 'simpanUlasan'])->name('aktivitas.ulasan.post');
         Route::get('/pembayaran', [CustomerDashboardController::class, 'pembayaran'])->name('pembayaran');
@@ -133,8 +150,6 @@ Route::middleware(['auth', 'verified'])
         Route::post('/aktivitas/{id}/midtrans/token', [CustomerDashboardController::class, 'getMidtransToken'])->name('aktivitas.midtrans.token');
         Route::post('/aktivitas/{id}/midtrans/callback', [CustomerDashboardController::class, 'midtransCallback'])->name('aktivitas.midtrans.callback');
         Route::post('/aktivitas/{id}/midtrans/status', [CustomerDashboardController::class, 'checkMidtransStatus'])->name('aktivitas.midtrans.status');
-        Route::get('/lacak-pesanan', [CustomerDashboardController::class, 'lacakPesanan'])->name('lacak');
-        Route::post('/lacak-pesanan', [CustomerDashboardController::class, 'cariPesanan'])->name('lacak.post');
 
         // Cart
         Route::get('/keranjang', [CartController::class, 'index'])->name('keranjang');
@@ -168,6 +183,13 @@ Route::middleware('auth')->group(function () {
     // Web Push Subscriptions
     Route::post('/push/subscribe', [\App\Http\Controllers\PushSubscriptionController::class, 'store'])->name('push.subscribe');
     Route::post('/push/unsubscribe', [\App\Http\Controllers\PushSubscriptionController::class, 'destroy'])->name('push.unsubscribe');
+
+    // ─────────────────────────────────────────────
+    //  Map / Location API
+    // ─────────────────────────────────────────────
+    Route::get('/address/{id}', [LocationController::class, 'getAddress'])->name('address.show');
+    Route::post('/courier/location/update', [LocationController::class, 'updateCourierLocation'])->name('courier.location.update');
+    Route::get('/courier/location/{order_id}', [LocationController::class, 'getCourierLocation'])->name('courier.location.get');
 });
 
 // ─────────────────────────────────────────────
@@ -175,6 +197,15 @@ Route::middleware('auth')->group(function () {
 // ─────────────────────────────────────────────
 
 Route::get('/search/services', [HomeController::class, 'searchServices'])->name('services.search');
+
+// ─────────────────────────────────────────────
+//  Branch / Ongkir API (public – requires auth)
+// ─────────────────────────────────────────────
+
+Route::middleware('auth')->group(function () {
+    Route::get('/branches/nearest', [BranchController::class, 'nearest'])->name('branches.nearest');
+    Route::post('/ongkir/calculate', [BranchController::class, 'calculateOngkir'])->name('ongkir.calculate');
+});
 
 // ─────────────────────────────────────────────
 //  TEMP: Midtrans Test Seed (local only)
@@ -199,3 +230,12 @@ require __DIR__ . '/auth.php';
 if (app()->isLocal()) {
     require __DIR__ . '/test_push.php';
 }
+
+Route::get('/api/search-proxy', function (\Illuminate\Http\Request $request) {
+    $q = $request->query('q');
+    $lat = $request->query('lat');
+    $lng = $request->query('lng');
+    $url = "https://photon.komoot.io/api/?q=" . urlencode($q) . "&limit=10";
+    if ($lat && $lng) $url .= "&lat=$lat&lon=$lng";
+    return \Illuminate\Support\Facades\Http::get($url)->json();
+})->name('api.search-proxy');

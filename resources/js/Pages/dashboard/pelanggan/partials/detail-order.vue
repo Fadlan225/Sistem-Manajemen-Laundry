@@ -3,6 +3,7 @@ import { Head, Link, usePage, useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/app.vue';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import QrcodeVue from 'qrcode.vue';
+import RealtimeRouteMap from '@/Components/RealtimeRouteMap.vue';
 
 // Confetti loader
 const loadConfetti = () => {
@@ -312,7 +313,11 @@ function downloadQR() {
 }
 
 const goBack = () => {
-    router.visit(route('pelanggan.aktivitas'));
+    if (props.auth.user) {
+        router.visit(route('pelanggan.aktivitas'));
+    } else {
+        router.visit(route('home'));
+    }
 };
 
 const isCopied = ref(false);
@@ -544,10 +549,10 @@ const estimatedTotalCostText = computed(() => {
         </div>
 
         <!-- Stepper Design -->
-        <div class="max-w-2xl mx-auto px-4 mt-6 mb-8 relative z-20">
-            <div class="flex items-center justify-between relative px-2">
+        <div class="max-w-2xl mx-auto px-2 sm:px-4 mt-6 mb-8 relative z-20">
+            <div class="flex items-center justify-between relative">
                 <!-- Progress Line Background -->
-                <div class="absolute top-4 left-0 right-0 h-0.5 bg-gray-200 -z-0 mx-10">
+                <div class="absolute top-3.5 sm:top-4 left-0 right-0 h-0.5 bg-gray-200 -z-0 mx-4 sm:mx-10">
                     <!-- Active Progress Line -->
                     <div
                         class="h-full bg-[#E30613] transition-all duration-500 ease-in-out"
@@ -557,18 +562,18 @@ const estimatedTotalCostText = computed(() => {
 
                 <div v-for="(step, index) in steps" :key="index" class="relative z-10 flex flex-col items-center">
                     <div
-                        class="w-9 h-9 rounded-full flex items-center justify-center text-xs font-black transition-all duration-500 border-2"
+                        class="w-7 h-7 sm:w-9 sm:h-9 rounded-full flex items-center justify-center text-[10px] sm:text-xs font-black transition-all duration-500 border-2"
                         :class="[
                             (getStepIndex() === index && order.dbStatus !== 'diterima') ? 'bg-white border-[#E30613] text-[#E30613] scale-110 shadow-lg' :
                             (getStepIndex() > index || (getStepIndex() === index && order.dbStatus === 'diterima')) ? 'bg-[#E30613] border-[#E30613] text-white' :
                             'bg-gray-100 border-gray-200 text-gray-400'
                         ]"
                     >
-                        <i v-if="getStepIndex() > index || (getStepIndex() === index && order.dbStatus === 'diterima')" class="fas fa-check"></i>
+                        <i v-if="getStepIndex() > index || (getStepIndex() === index && order.dbStatus === 'diterima')" class="fas fa-check text-[8px] sm:text-[10px]"></i>
                         <span v-else>{{ index + 1 }}</span>
                     </div>
                     <span
-                        class="text-[9px] font-black mt-2 uppercase tracking-tight text-center max-w-[60px] leading-tight transition-colors duration-300"
+                        class="text-[7px] sm:text-[9px] font-black mt-1.5 sm:mt-2 uppercase tracking-tighter sm:tracking-tight text-center max-w-[40px] sm:max-w-[60px] leading-none sm:leading-tight transition-colors duration-300"
                         :class="getStepIndex() >= index ? 'text-[#E30613]' : 'text-gray-400'"
                     >
                         {{ step }}
@@ -578,6 +583,41 @@ const estimatedTotalCostText = computed(() => {
         </div>
 
         <div class="max-w-2xl mx-auto pb-32 lg:pb-12 space-y-5 px-4 sm:px-0 mt-4">
+
+            <!-- Flash success -->
+            <div v-if="flash.success" class="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm font-bold text-green-700 flex items-center gap-3 mb-4">
+                <i class="fas fa-check-circle text-green-500"></i>
+                {{ flash.success }}
+            </div>
+
+            <!-- ── LIVE COURIER TRACKING ─────────────────────────────────── -->
+            <section
+                v-if="order.customer_lat && order.customer_lng && ['dijemput','diantar'].includes(order.dbStatus)"
+                class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden"
+            >
+                <div class="px-5 pt-5 pb-3 flex items-center gap-3 border-b border-gray-50">
+                    <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-500 flex items-center justify-center">
+                        <i class="fas fa-route"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-sm font-black text-gray-900 tracking-tight">
+                            {{ order.dbStatus === 'dijemput' ? 'Kurir Menuju Lokasi Anda' : 'Kurir Sedang Mengantar' }}
+                        </h2>
+                    </div>
+                </div>
+
+                <div class="p-4">
+                    <RealtimeRouteMap
+                        :courier-lat="order.courier_lat"
+                        :courier-lng="order.courier_lng"
+                        :customer-lat="order.customer_lat"
+                        :customer-lng="order.customer_lng"
+                        :order-id="order.dbId"
+                        :is-courier="false"
+                        height="320px"
+                    />
+                </div>
+            </section>
 
             <!-- Status Badge Section -->
             <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center justify-center gap-4 overflow-hidden relative">
@@ -617,12 +657,6 @@ const estimatedTotalCostText = computed(() => {
                 <div v-else-if="order.dbStatus === 'dibatalkan'" class="flex items-center gap-2 bg-red-50 text-red-600 font-bold py-1.5 px-4 rounded-full border border-red-100 text-[10px] uppercase tracking-widest">
                     <i class="fas fa-times-circle"></i> Pesanan Dibatalkan
                 </div>
-            </div>
-
-            <!-- Flash success -->
-            <div v-if="flash.success" class="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm font-bold text-green-700 flex items-center gap-3">
-                <i class="fas fa-check-circle text-green-500"></i>
-                {{ flash.success }}
             </div>
 
             <section class="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -880,13 +914,13 @@ const estimatedTotalCostText = computed(() => {
                         </div>
 
                         <button
-                            v-if="order.dbStatus === 'dibuat' && order.paymentStatus === 'UNPAID'"
+                            v-if="order.dbStatus === 'dibuat' && order.paymentStatus === 'UNPAID' && auth.user"
                             @click="batalkanPesanan"
                             class="w-full mt-4 py-3.5 rounded-xl font-black uppercase tracking-widest text-[#E30613] text-[10px] bg-red-50 hover:bg-[#E30613] hover:text-white border border-red-100 transition-all shadow-sm active:scale-95">
                             Batalkan Pesanan
                         </button>
                     </template>
-                    <template v-else-if="order.dbStatus === 'dibuat' && order.paymentStatus === 'UNPAID'">
+                    <template v-else-if="order.dbStatus === 'dibuat' && order.paymentStatus === 'UNPAID' && auth.user">
                         <!-- Even if calculated (PCS), if still baru allow cancellation -->
                          <button
                             @click="batalkanPesanan"
@@ -922,7 +956,7 @@ const estimatedTotalCostText = computed(() => {
                                 <p class="text-[13px] font-bold text-gray-900 leading-tight drop-shadow-sm">{{ getPaymentLabel(payForm.method) }}</p>
                             </div>
                         </div>
-                        <button @click="isChangingPaymentMethod = true" class="text-[10px] font-bold text-[#E30613] bg-white border border-red-200 px-3 py-2 rounded-lg shadow-sm hover:bg-gray-50 uppercase tracking-widest transition-colors flex items-center gap-1.5 shrink-0">
+                        <button v-if="auth.user" @click="isChangingPaymentMethod = true" class="text-[10px] font-bold text-[#E30613] bg-white border border-red-200 px-3 py-2 rounded-lg shadow-sm hover:bg-gray-50 uppercase tracking-widest transition-colors flex items-center gap-1.5 shrink-0">
                             <i class="fas fa-edit"></i> Ganti
                         </button>
                     </div>
@@ -1058,7 +1092,7 @@ const estimatedTotalCostText = computed(() => {
             </section>
 
             <!-- Add review button if finished but not reviewed -->
-            <section v-else-if="order.dbStatus === 'selesai'" class="bg-white rounded-lg border border-gray-200 shadow-sm p-6 text-center space-y-4">
+            <section v-else-if="order.dbStatus === 'selesai' && auth.user" class="bg-white rounded-lg border border-gray-200 shadow-sm p-6 text-center space-y-4">
                 <div class="w-12 h-12 bg-yellow-50 text-yellow-500 rounded-full flex items-center justify-center mx-auto border border-yellow-100">
                     <i class="fas fa-star text-xl"></i>
                 </div>
@@ -1075,7 +1109,7 @@ const estimatedTotalCostText = computed(() => {
         </div>
 
         <!-- Mobile Fixed Action Bar (Payment) -->
-        <div v-if="order.paymentStatus === 'UNPAID'" class="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-4px_15px_rgba(0,0,0,0.05)] lg:hidden flex justify-between items-center rounded-t-2xl">
+        <div v-if="order.paymentStatus === 'UNPAID'" class="fixed bottom-0 left-0 right-0 z-[1010] bg-white border-t border-gray-200 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-[0_-4px_15px_rgba(0,0,0,0.05)] lg:hidden flex justify-between items-center rounded-t-2xl">
             <div>
                 <p class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">
                     {{ order.isCalculated ? 'Total Tagihan' : 'Batas Estimasi' }}

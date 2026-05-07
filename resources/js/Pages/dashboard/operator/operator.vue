@@ -244,7 +244,7 @@ const handleSearch = () => {
                                     <div class="flex-1 min-w-0">
                                         <p class="text-[9px] font-mono font-black text-primary leading-none mb-1">{{ p.invoice }}</p>
                                         <p class="text-xs font-black text-text truncate uppercase">{{ p.name }}</p>
-                                        <p class="text-[8px] text-muted truncate mt-0.5">{{ p.address }}</p>
+                                        <p class="text-[8px] text-muted truncate mt-0.5 max-w-[150px]" :title="p.address">{{ p.address }}</p>
                                     </div>
                                     <Link :href="route('operator.pesanan.masuk', { status: 'antri' })" class="px-3 py-1.5 bg-primary text-white text-[8px] font-black uppercase rounded-lg shadow-lg shadow-primary/20 hover:scale-105 transition-transform">
                                         Assign

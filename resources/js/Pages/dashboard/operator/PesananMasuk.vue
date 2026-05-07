@@ -1192,9 +1192,9 @@ async function unduhPDF(o) {
                                     </div>
                                     <h3 class="font-black text-xs xl:text-sm text-text truncate uppercase tracking-tight" v-html="highlight(o.customer, search)"></h3>
                                     <div class="flex items-center gap-3 mt-1">
-                                        <div class="flex items-center gap-1 text-[9px] text-muted">
+                                        <div v-if="o.pickup_address" class="flex items-center gap-1 text-[9px] text-muted">
                                             <i class="fa-solid fa-location-dot text-[7px]"></i>
-                                            <p class="truncate">{{ o.pickup_address }}</p>
+                                            <p class="truncate max-w-[100px] xl:max-w-[150px]" :title="o.pickup_address">{{ o.pickup_address }}</p>
                                         </div>
                                         <div v-if="o.scheduled_at" class="flex items-center gap-1 text-[9px] font-black" :class="isScheduledForFuture(o) ? 'text-amber-600' : 'text-emerald-600'">
                                             <i class="fa-solid fa-calendar-day text-[7px]"></i>
@@ -1255,8 +1255,8 @@ async function unduhPDF(o) {
                                 <div class="flex items-center gap-1.5">
                                      <button @click="handleInstantUpdate(o)"
                                         class="h-8 px-3 bg-primary text-white text-[9px] font-black uppercase tracking-widest rounded shadow-lg shadow-primary/20 hover:bg-black hover:shadow-xl active:scale-95 disabled:opacity-50 transition-all flex items-center justify-center gap-1.5 min-w-[100px]"
-                                        :disabled="o.status === 'diterima' || o.status === 'dibatalkan' || updatingOrderId === o.id || ((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') || (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o))"
-                                        :title="((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') ? 'Selesaikan pembayaran terlebih dahulu' : (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o)) ? 'Menunggu jadwal penjemputan' : ''">
+                                        :disabled="o.status === 'diterima' || o.status === 'dibatalkan' || updatingOrderId === o.id || ((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') || (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o)) || (o.status === 'dijemput' && o.hasPickup && o.pickup_courier_id) || (o.status === 'diantar' && o.hasDelivery && o.delivery_courier_id)"
+                                        :title="((o.status === 'diantar' || (o.status === 'selesai' && !o.hasDelivery)) && o.payment_status !== 'paid') ? 'Selesaikan pembayaran terlebih dahulu' : (o.status === 'antri' && o.hasPickup && isScheduledForFuture(o)) ? 'Menunggu jadwal penjemputan' : ((o.status === 'dijemput' && o.hasPickup && o.pickup_courier_id) || (o.status === 'diantar' && o.hasDelivery && o.delivery_courier_id)) ? 'Menunggu update dari kurir internal' : ''">
                                         <template v-if="updatingOrderId === o.id">
                                             <i class="fa-solid fa-spinner fa-spin text-[8px]"></i>
                                             <span>Proses...</span>

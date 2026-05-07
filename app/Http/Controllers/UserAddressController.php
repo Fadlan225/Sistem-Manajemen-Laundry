@@ -20,8 +20,10 @@ class UserAddressController extends Controller
         }
 
         $validated = $request->validate([
-            'label' => 'required|string|max:50',
-            'address' => 'required|string|max:500',
+            'label'      => 'required|string|max:50',
+            'address'    => 'required|string|max:500',
+            'latitude'   => 'nullable|numeric|between:-90,90',
+            'longitude'  => 'nullable|numeric|between:-180,180',
             'is_default' => 'boolean',
         ]);
 
@@ -30,8 +32,10 @@ class UserAddressController extends Controller
         }
 
         $user->addresses()->create([
-            'label' => $validated['label'],
-            'address' => $validated['address'],
+            'label'      => $validated['label'],
+            'address'    => $validated['address'],
+            'latitude'   => $validated['latitude'] ?? null,
+            'longitude'  => $validated['longitude'] ?? null,
             'is_default' => $validated['is_default'] ?? ($user->addresses()->count() === 0),
         ]);
 
@@ -50,8 +54,10 @@ class UserAddressController extends Controller
         }
 
         $validated = $request->validate([
-            'label' => 'required|string|max:50',
-            'address' => 'required|string|max:500',
+            'label'      => 'required|string|max:50',
+            'address'    => 'required|string|max:500',
+            'latitude'   => 'nullable|numeric|between:-90,90',
+            'longitude'  => 'nullable|numeric|between:-180,180',
             'is_default' => 'boolean',
         ]);
 

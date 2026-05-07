@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue';
 import { useForm } from '@inertiajs/vue3';
+import MapPicker  from '@/Components/MapPicker.vue';
+import MapDisplay from '@/Components/MapDisplay.vue';
 
 const props = defineProps({
     addresses: {
@@ -11,12 +13,15 @@ const props = defineProps({
 
 const emit = defineEmits(['back']);
 
-const viewMode = ref('list'); // 'list' or 'form'
+const viewMode       = ref('list'); // 'list' | 'form'
 const editingAddress = ref(null);
+const showMap        = ref(true);   // toggle map visibility in form
 
 const form = useForm({
-    label: '',
-    address: '',
+    label:      '',
+    address:    '',
+    latitude:   null,
+    longitude:  null,
     is_default: false,
 });
 
@@ -24,15 +29,19 @@ const openAddForm = () => {
     editingAddress.value = null;
     form.reset();
     form.clearErrors();
+    showMap.value = true;
     viewMode.value = 'form';
 };
 
 const openEditForm = (address) => {
     editingAddress.value = address;
-    form.label = address.label;
-    form.address = address.address;
+    form.label      = address.label;
+    form.address    = address.address;
+    form.latitude   = address.latitude  ?? null;
+    form.longitude  = address.longitude ?? null;
     form.is_default = address.is_default;
     form.clearErrors();
+    showMap.value = true;
     viewMode.value = 'form';
 };
 
@@ -70,11 +79,15 @@ const deleteAddress = (id) => {
 <template>
     <div class="flex flex-col">
 
-        <!-- View: List -->
+        <!-- ── VIEW: LIST ──────────────────────────────────────────────────── -->
         <div v-if="viewMode === 'list'" class="flex-1 space-y-4 pb-32">
             <!-- Existing Addresses -->
             <div v-if="addresses.length > 0" class="space-y-4">
-                <div v-for="address in addresses" :key="address.id" class="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm relative overflow-hidden group">
+                <div
+                    v-for="address in addresses"
+                    :key="address.id"
+                    class="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm relative overflow-hidden group"
+                >
                     <div class="flex items-start justify-between gap-4">
                         <div class="flex items-start gap-3 flex-1">
                             <div class="w-10 h-10 bg-red-50 text-primary rounded-xl flex items-center justify-center text-lg shrink-0">
@@ -86,10 +99,31 @@ const deleteAddress = (id) => {
                                     <span v-if="address.is_default" class="text-[9px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-bold uppercase tracking-widest">Utama</span>
                                 </div>
                                 <p class="text-xs text-gray-500 leading-relaxed font-medium">{{ address.address }}</p>
+
+                                <!-- Coordinates badge -->
+                                <span
+                                    v-if="address.latitude && address.longitude"
+                                    class="inline-flex items-center gap-1 mt-1.5 text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full"
+                                >
+                                    <i class="fas fa-map-pin"></i>
+                                    Koordinat tersimpan
+                                </span>
                             </div>
                         </div>
                     </div>
-                    
+
+                    <!-- Mini map if coords exist -->
+                    <div v-if="address.latitude && address.longitude" class="mt-3">
+                        <MapDisplay
+                            :lat="address.latitude"
+                            :lng="address.longitude"
+                            :label="address.label"
+                            :address="address.address"
+                            height="140px"
+                            :zoom="15"
+                        />
+                    </div>
+
                     <div class="flex items-center justify-end gap-2 mt-4 pt-4 border-t border-gray-50 relative z-10">
                         <button @click="openEditForm(address)" class="text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-primary transition-colors px-3 py-2 bg-gray-50 hover:bg-red-50 rounded-lg">
                             <i class="fas fa-edit mr-1"></i> Edit
@@ -121,7 +155,7 @@ const deleteAddress = (id) => {
                     </p>
                 </div>
             </div>
-            
+
             <div v-else class="fixed bottom-0 left-0 right-0 bg-gray-50 sm:relative pt-4 pb-6 sm:pb-0 px-6 sm:px-0 border-t rounded-t-3xl border-gray-100 sm:border-0 z-50">
                 <div class="max-w-xl mx-auto text-center py-2">
                     <p class="text-xs text-gray-500 font-bold"><i class="fas fa-info-circle text-primary mr-1"></i> Batas maksimal 3 alamat telah tercapai.</p>
@@ -129,8 +163,9 @@ const deleteAddress = (id) => {
             </div>
         </div>
 
-        <!-- View: Form -->
-        <form v-else @submit.prevent="submitForm" class="flex-1 space-y-8 pb-32">
+        <!-- ── VIEW: FORM ──────────────────────────────────────────────────── -->
+        <form v-else @submit.prevent="submitForm" class="flex-1 space-y-6 pb-32">
+
             <!-- Label -->
             <div>
                 <div class="flex items-center gap-3 mb-3">
@@ -139,18 +174,56 @@ const deleteAddress = (id) => {
                     </div>
                     <label class="text-sm font-black text-gray-800 tracking-tight">Label Alamat</label>
                 </div>
-                <div class="relative">
-                    <input
-                        type="text"
-                        v-model="form.label"
-                        placeholder="Contoh: Rumah, Kantor, Kosan"
-                        class="w-full bg-white border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none transition-all placeholder:text-gray-300 shadow-sm"
-                        required
-                        autofocus
-                    >
-                </div>
+                <input
+                    type="text"
+                    v-model="form.label"
+                    placeholder="Contoh: Rumah, Kantor, Kosan"
+                    class="w-full bg-white border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none transition-all placeholder:text-gray-300 shadow-sm"
+                    required
+                    autofocus
+                >
                 <div v-if="form.errors.label" class="text-[10px] text-primary font-bold mt-2 ml-1 uppercase tracking-tight">
                     <i class="fas fa-exclamation-circle mr-1"></i> {{ form.errors.label }}
+                </div>
+            </div>
+
+            <!-- ── MAP PICKER ─────────────────────────────────────────────── -->
+            <div>
+                <div class="flex items-center justify-between gap-3 mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-8 bg-red-50 text-primary rounded-lg flex items-center justify-center text-sm shadow-sm">
+                            <i class="fas fa-map"></i>
+                        </div>
+                        <label class="text-sm font-black text-gray-800 tracking-tight">Pilih Lokasi di Peta</label>
+                    </div>
+                    <button
+                        type="button"
+                        @click="showMap = !showMap"
+                        class="text-[10px] font-black uppercase tracking-widest text-gray-400 hover:text-primary transition-colors"
+                    >
+                        {{ showMap ? 'Sembunyikan' : 'Tampilkan' }}
+                    </button>
+                </div>
+
+                <div v-show="showMap">
+                    <MapPicker
+                        :lat="form.latitude"
+                        :lng="form.longitude"
+                        :address="form.address"
+                        height="280px"
+                        @update:lat="v => form.latitude = v"
+                        @update:lng="v => form.longitude = v"
+                        @update:address="v => form.address = v"
+                    />
+                </div>
+
+                <!-- Coordinate indicator -->
+                <div v-if="form.latitude && form.longitude" class="mt-2 flex items-center gap-2 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-3 py-1.5 rounded-xl">
+                    <i class="fas fa-check-circle"></i>
+                    Koordinat: {{ form.latitude.toFixed(5) }}, {{ form.longitude.toFixed(5) }}
+                </div>
+                <div v-else class="mt-2 text-[10px] text-gray-400 font-bold px-1">
+                    <i class="fas fa-info-circle mr-1"></i> Opsional — Ketuk peta untuk menentukan koordinat akurat.
                 </div>
             </div>
 
@@ -162,31 +235,29 @@ const deleteAddress = (id) => {
                     </div>
                     <label class="text-sm font-black text-gray-800 tracking-tight">Detail Alamat</label>
                 </div>
-                <div class="relative">
-                    <textarea
-                        v-model="form.address"
-                        rows="4"
-                        placeholder="Nama jalan, nomor rumah, RT/RW, patokan"
-                        class="w-full bg-white border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none transition-all placeholder:text-gray-300 shadow-sm resize-none"
-                        required
-                    ></textarea>
-                </div>
+                <textarea
+                    v-model="form.address"
+                    rows="4"
+                    placeholder="Nama jalan, nomor rumah, RT/RW, patokan"
+                    class="w-full bg-white border border-gray-200 rounded-2xl px-5 py-4 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-primary/10 focus:border-primary outline-none transition-all placeholder:text-gray-300 shadow-sm resize-none"
+                    required
+                ></textarea>
                 <div v-if="form.errors.address" class="text-[10px] text-primary font-bold mt-2 ml-1 uppercase tracking-tight">
                     <i class="fas fa-exclamation-circle mr-1"></i> {{ form.errors.address }}
                 </div>
             </div>
-            
+
             <!-- Default Checkbox -->
             <div class="flex items-center gap-3 p-4 bg-gray-50 border border-gray-100 rounded-2xl">
-                <input 
-                    type="checkbox" 
-                    id="is_default" 
+                <input
+                    type="checkbox"
+                    id="is_default"
                     v-model="form.is_default"
                     class="w-5 h-5 text-primary border-gray-300 rounded focus:ring-primary"
                 >
                 <label for="is_default" class="text-xs font-bold text-gray-700">Jadikan sebagai alamat utama</label>
             </div>
-            
+
             <!-- Fixed Actions -->
             <div class="fixed bottom-0 left-0 right-0 bg-white sm:relative pt-4 pb-6 sm:pb-0 px-6 sm:px-0 border-t rounded-t-3xl border-gray-100 sm:border-0 z-50 shadow-[0_-20px_40px_-10px_rgba(0,0,0,0.12)] sm:shadow-none">
                 <div class="max-w-xl mx-auto flex flex-col gap-2">
@@ -213,12 +284,8 @@ const deleteAddress = (id) => {
 </template>
 
 <style scoped>
-.text-primary {
-    color: #E30613;
-}
-.bg-primary {
-    background-color: #E30613;
-}
+.text-primary  { color: #E30613; }
+.bg-primary    { background-color: #E30613; }
 .shadow-primary\/20 {
     --tw-shadow-color: rgba(227, 6, 19, 0.2);
     --tw-shadow: var(--tw-shadow-lookup, 0 0 #0000), 0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);

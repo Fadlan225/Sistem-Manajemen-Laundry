@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 use Inertia\Inertia;
 use App\Models\Order;
@@ -159,8 +160,8 @@ class CustomerDashboardController extends Controller
             'payments',
             'review',
             'deliveries.courier',
+            'user', // add user to get lat/lng if available
         ])
-            ->where('user_id', $request->user()->id)
             ->findOrFail($id);
 
         $statusMap = [
@@ -221,6 +222,8 @@ class CustomerDashboardController extends Controller
 
         return Inertia::render('dashboard/pelanggan/partials/detail-order', [
             'auth' => ['user' => $request->user()],
+            'canLogin' => Route::has('login'),
+            'canRegister' => Route::has('register'),
             'order' => [
                 'id' => 'ORD-' . $order->id,
                 'dbId' => $order->id,
@@ -260,36 +263,62 @@ class CustomerDashboardController extends Controller
                 'extras' => $extras,
                 'cancel_reason' => $order->cancel_reason,
                 'review' => $order->review ? [
-                    'rating' => (int) $order->review->rating,
+                    'rating'  => (int) $order->review->rating,
                     'comment' => $order->review->comment,
-                    'date' => $order->review->created_at->translatedFormat('d M Y, H:i'),
+                    'date'    => $order->review->created_at->translatedFormat('d M Y, H:i'),
                 ] : null,
                 'delivery_type_label' => ($hasPickup && $hasDelivery) ? 'Antar Jemput' : ($hasPickup ? 'Jemput Saja' : ($hasDelivery ? 'Antar Saja' : 'Tanpa Pengantaran')),
                 'pickup_courier' => (function () use ($order) {
                     $d = $order->deliveries->where('type', 'pickup')->first();
-                    if (!$d)
-                        return null;
+                    if (!$d) return null;
                     $c = $d->courier;
-                    if (!$c && !$d->external_courier_name)
-                        return null;
+                    if (!$c && !$d->external_courier_name) return null;
                     return [
-                        'name' => $c ? $c->name : $d->external_courier_name,
-                        'phone' => $c ? $c->phone : $d->external_courier_phone,
+                        'name'   => $c ? $c->name : $d->external_courier_name,
+                        'phone'  => $c ? $c->phone : $d->external_courier_phone,
                         'status' => $d->status,
                     ];
                 })(),
                 'delivery_courier' => (function () use ($order) {
                     $d = $order->deliveries->where('type', 'delivery')->first();
-                    if (!$d)
-                        return null;
+                    if (!$d) return null;
                     $c = $d->courier;
-                    if (!$c && !$d->external_courier_name)
-                        return null;
+                    if (!$c && !$d->external_courier_name) return null;
                     return [
-                        'name' => $c ? $c->name : $d->external_courier_name,
-                        'phone' => $c ? $c->phone : $d->external_courier_phone,
+                        'name'   => $c ? $c->name : $d->external_courier_name,
+                        'phone'  => $c ? $c->phone : $d->external_courier_phone,
                         'status' => $d->status,
                     ];
+                })(),
+                // ── Map / Route fields ──────────────────────────────────────
+                'active_delivery_id' => (function () use ($order) {
+                    $d = $order->deliveries->where('status', '!=', 'selesai')->first()
+                        ?? $order->deliveries->sortByDesc('updated_at')->first();
+                    return $d?->id;
+                })(),
+                'courier_lat' => (function () use ($order) {
+                    $d = $order->deliveries->where('status', '!=', 'selesai')->first()
+                        ?? $order->deliveries->sortByDesc('updated_at')->first();
+                    return $d?->current_lat ? (float) $d->current_lat : null;
+                })(),
+                'courier_lng' => (function () use ($order) {
+                    $d = $order->deliveries->where('status', '!=', 'selesai')->first()
+                        ?? $order->deliveries->sortByDesc('updated_at')->first();
+                    return $d?->current_lng ? (float) $d->current_lng : null;
+                })(),
+                'customer_lat' => (function () use ($order) {
+                    return $order->user?->addresses()
+                        ->where('is_default', true)
+                        ->first()?->latitude
+                        ? (float) $order->user->addresses()->where('is_default', true)->first()->latitude
+                        : null;
+                })(),
+                'customer_lng' => (function () use ($order) {
+                    return $order->user?->addresses()
+                        ->where('is_default', true)
+                        ->first()?->longitude
+                        ? (float) $order->user->addresses()->where('is_default', true)->first()->longitude
+                        : null;
                 })(),
             ],
         ]);
@@ -387,7 +416,9 @@ class CustomerDashboardController extends Controller
     public function lacakPesanan(Request $request)
     {
         return Inertia::render('dashboard/pelanggan/lacak-pesanan', [
-            'auth' => ['user' => $request->user()]
+            'auth' => ['user' => $request->user()],
+            'canLogin' => Route::has('login'),
+            'canRegister' => Route::has('register'),
         ]);
     }
 
@@ -413,12 +444,10 @@ class CustomerDashboardController extends Controller
             return redirect()->back()->with('error', 'Format invoice tidak valid.');
         }
 
-        $order = \App\Models\Order::where('id', $orderId)
-            ->where('user_id', $request->user()->id)
-            ->first();
+        $order = \App\Models\Order::where('id', $orderId)->first();
 
         if (!$order) {
-            return redirect()->back()->with('error', 'Pesanan tidak ditemukan atau bukan milik Anda.');
+            return redirect()->back()->with('error', 'Pesanan tidak ditemukan.');
         }
 
         return redirect()->route('pelanggan.aktivitas.detail', $order->id);
@@ -506,17 +535,22 @@ class CustomerDashboardController extends Controller
     public function simpanPesanan(Request $request)
     {
         $validated = $request->validate([
-            'service_id' => 'required|exists:services,id',
-            'delivery_type' => 'required|in:antar_jemput,jemput,antar',
-            'pickup_address' => 'required|string|max:500',
-            'pickup_date' => 'required|date',
-            'pickup_time' => 'required|date_format:H:i',
-            'laundry_notes' => 'nullable|string|max:500',
-            'courier_notes' => 'nullable|string|max:500',
+            'service_id'       => 'required|exists:services,id',
+            'delivery_type'    => 'required|in:antar_jemput,jemput,antar',
+            'pickup_address'   => 'required|string|max:500',
+            'pickup_lat'       => 'nullable|numeric|between:-90,90',
+            'pickup_lng'       => 'nullable|numeric|between:-180,180',
+            'branch_id'        => 'nullable|exists:branches,id',
+            'distance_metres'  => 'nullable|numeric|min:0',
+            'ongkir'           => 'nullable|integer|min:0',
+            'pickup_date'      => 'required|date',
+            'pickup_time'      => 'required|date_format:H:i',
+            'laundry_notes'    => 'nullable|string|max:500',
+            'courier_notes'    => 'nullable|string|max:500',
             'payment_preference' => 'required|in:cash,transfer',
             'estimated_weight' => 'nullable|string',
-            'item_qty' => 'nullable|numeric|min:1',
-            'extra_services' => 'nullable|array',
+            'item_qty'         => 'nullable|numeric|min:1',
+            'extra_services'   => 'nullable|array',
             'extra_services.*' => 'string|in:express,treatment,own_perfume',
         ]);
 
@@ -528,7 +562,10 @@ class CustomerDashboardController extends Controller
             'antar_jemput' => 10000,
             default => 5000,
         };
-        $totalPrice = $deliveryFee;
+
+        // Add ongkir if provided (distance-based shipping cost)
+        $ongkir = (int) ($validated['ongkir'] ?? 0);
+        $totalPrice = $deliveryFee + $ongkir;
 
         $isKg = in_array(strtolower($service->unit), ['/kg', 'kg']);
         $fixedQty = 0;
@@ -547,7 +584,7 @@ class CustomerDashboardController extends Controller
         if (!empty($validated['extra_services'])) {
             if (in_array('express', $validated['extra_services'])) {
                 $extraPrice = $baseServicePrice * 0.5;
-                $extraPricing += $extraPrice; // Extra based on original price
+                $extraPricing += $extraPrice;
                 $extraList[] = ['type' => 'express', 'label' => 'Express (24 Jam)', 'price' => $extraPrice];
             }
             if (in_array('treatment', $validated['extra_services'])) {
@@ -560,7 +597,6 @@ class CustomerDashboardController extends Controller
             }
         }
 
-        // Price per unit = original base price + extra features - discount
         $combinedUnitPrice = $baseServicePrice + $extraPricing - $discountAmountPerUnit;
 
         if (!$isKg && !empty($validated['item_qty'])) {
@@ -568,18 +604,23 @@ class CustomerDashboardController extends Controller
             $totalPrice += ($fixedQty * $combinedUnitPrice);
         }
 
-        // Construct final address
         $finalAddress = $validated['pickup_address'];
 
         // 1. Create Order
         $order = Order::create([
-            'user_id' => $user->id,
-            'service_id' => $service->id,
-            'status' => 'dibuat',
-            'total_price' => $totalPrice, // Courier updates if KG, else fixed
-            'pickup_address' => $finalAddress,
+            'user_id'          => $user->id,
+            'service_id'       => $service->id,
+            'status'           => 'dibuat',
+            'total_price'      => $totalPrice,
+            'pickup_address'   => $finalAddress,
             'delivery_address' => $user->address ?? $finalAddress,
-            'notes' => $validated['laundry_notes'] ?? null,
+            'notes'            => $validated['laundry_notes'] ?? null,
+            // ── Map / branch fields ──────────────────────────────
+            'branch_id'        => $validated['branch_id']       ?? null,
+            'distance_metres'  => $validated['distance_metres'] ?? null,
+            'ongkir'           => $ongkir,
+            'pickup_lat'       => $validated['pickup_lat']       ?? null,
+            'pickup_lng'       => $validated['pickup_lng']       ?? null,
         ]);
 
         // 2. Create Order Item & Extras

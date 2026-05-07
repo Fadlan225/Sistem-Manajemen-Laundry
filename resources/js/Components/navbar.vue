@@ -302,7 +302,7 @@ onMounted(() => {
 </script>
 
 <template>
-    <nav class="fixed top-0 left-0 right-0 z-50 bg-primary/95 backdrop-blur-md border-b border-white/10 shadow-lg px-4 py-2 lg:px-6 lg:py-3">
+    <nav class="fixed top-0 left-0 right-0 z-[1005] bg-primary/95 backdrop-blur-md border-b border-white/10 shadow-lg px-4 py-2 lg:px-6 lg:py-3">
         <div class="max-w-screen-2xl mx-auto text-white">
 
             <!-- ── Mobile Top Bar ─────────────────────────────────── -->

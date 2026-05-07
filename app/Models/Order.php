@@ -18,6 +18,19 @@ class Order extends Model
         'customer_name',
         'customer_phone',
         'cancel_reason',
+        // map fields
+        'branch_id',
+        'distance_metres',
+        'ongkir',
+        'pickup_lat',
+        'pickup_lng',
+    ];
+
+    protected $casts = [
+        'distance_metres' => 'float',
+        'ongkir'          => 'integer',
+        'pickup_lat'      => 'float',
+        'pickup_lng'      => 'float',
     ];
 
     public function user()

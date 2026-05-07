@@ -10,11 +10,15 @@ class UserAddress extends Model
         'user_id',
         'label',
         'address',
+        'latitude',
+        'longitude',
         'is_default',
     ];
 
     protected $casts = [
         'is_default' => 'boolean',
+        'latitude'   => 'float',
+        'longitude'  => 'float',
     ];
 
     public function user()

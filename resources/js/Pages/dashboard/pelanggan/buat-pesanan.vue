@@ -2,6 +2,8 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/app.vue';
 import { onMounted, computed, watch, ref } from 'vue';
+import MapPicker from '@/Components/MapPicker.vue';
+import BranchSelector from '@/Components/BranchSelector.vue';
 
 const props = defineProps({
     auth: Object,
@@ -27,6 +29,11 @@ const form = useForm({
     service_id:         props.service.id,
     delivery_type:      'jemput',
     pickup_address:     props.addresses.find(a => a.is_default)?.address ?? props.auth?.user?.address ?? '',
+    pickup_lat:         props.addresses.find(a => a.is_default)?.latitude  ?? null,
+    pickup_lng:         props.addresses.find(a => a.is_default)?.longitude ?? null,
+    branch_id:          null,
+    distance_metres:    null,
+    ongkir:             0,
     pickup_date:        '',
     pickup_time:        '',
     laundry_notes:      '',
@@ -38,38 +45,20 @@ const form = useForm({
     use_discount:       props.service.is_discount_today ?? false,
 });
 
-// Apply prefill if coming from reorder
-onMounted(() => {
-    if (props.prefill) {
-        form.service_id         = props.prefill.service_id;
-        form.delivery_type      = props.prefill.delivery_type;
-        form.pickup_address     = props.prefill.pickup_address ?? '';
-        form.payment_preference = props.prefill.payment_preference ?? 'cash';
-        form.extra_services     = props.prefill.extra_services ?? [];
-        form.item_qty           = props.prefill.item_qty ?? 1;
-        form.estimated_weight   = props.prefill.estimated_weight ?? '';
-        
-        // Jump to Step 3 (Jadwal & Alamat) since other details are pre-filled
-        currentStep.value = 3;
-    }
-});
+// User location for branch nearest lookup
+const userLat = ref(props.addresses.find(a => a.is_default)?.latitude  ?? null);
+const userLng = ref(props.addresses.find(a => a.is_default)?.longitude ?? null);
 
-const deliveryOptions = [
-    { value: 'antar_jemput', label: 'Antar Jemput', fee: 10000, icon: 'fas fa-truck', description: 'Kurir menjemput cucian kotor & mengantar cucian bersih.' },
-    { value: 'jemput',       label: 'Jemput Saja',  fee: 5000, icon: 'fas fa-motorcycle', description: 'Kurir menjemput cucian kotor, Anda ambil sendiri ke outlet.' },
-];
-
-const weightOptions = [
-    { value: '<3', label: '< 3 kg (Sedikit)', helper: '≈ 5–8 potong pakaian' },
-    { value: '3-5', label: '3 – 5 kg (Sedang)', helper: '≈ 1 keranjang kecil' },
-    { value: '5-10', label: '5 – 10 kg (Banyak)', helper: '≈ 1 kantong besar' },
-    { value: '>10', label: '> 10 kg (Besar)', helper: 'Gorden, sprei, atau jumlah masif' },
-];
-
-const paymentOptions = [
-    { value: 'cash', label: 'Bayar Tunai', icon: 'fas fa-money-bill-wave' },
-    { value: 'transfer', label: 'Transfer Bank/QRIS', icon: 'fas fa-qrcode' },
-];
+if (!userLat.value && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            userLat.value = pos.coords.latitude;
+            userLng.value = pos.coords.longitude;
+        },
+        null,
+        { timeout: 5000 }
+    );
+}
 
 // Date Generation
 const pickupDates = computed(() => {
@@ -102,6 +91,8 @@ const allTimeSlots = [
     { value: '10:00', label: '10:00 – 12:00', startHour: 10 },
     { value: '13:00', label: '13:00 – 15:00', startHour: 13 },
     { value: '15:00', label: '15:00 – 17:00', startHour: 15 },
+    { value: '17:00', label: '17:00 – 19:00', startHour: 17 },
+    { value: '19:00', label: '19:00 – 21:00', startHour: 19 },
 ];
 
 const availableTimeSlots = computed(() => {
@@ -113,9 +104,9 @@ const availableTimeSlots = computed(() => {
     return allTimeSlots.map(slot => {
         let isDisabled = false;
 
-        // Disable past slots if today (buffer 1 hour before slot starts)
+        // Disable past slots if today
         if (form.pickup_date === todayStr) {
-            if (currentHour >= slot.startHour - 1) {
+            if (currentHour >= slot.startHour) {
                 isDisabled = true;
             }
         }
@@ -126,6 +117,91 @@ const availableTimeSlots = computed(() => {
         };
     });
 });
+
+// Apply prefill if coming from reorder
+onMounted(() => {
+    if (props.prefill) {
+        form.service_id         = props.prefill.service_id;
+        form.delivery_type      = props.prefill.delivery_type;
+        form.pickup_address     = props.prefill.pickup_address ?? '';
+        form.payment_preference = props.prefill.payment_preference ?? 'cash';
+        form.extra_services     = props.prefill.extra_services ?? [];
+        form.item_qty           = props.prefill.item_qty ?? 1;
+        form.estimated_weight   = props.prefill.estimated_weight ?? '';
+        
+        // Jump to Step 3 (Jadwal & Alamat) since other details are pre-filled
+        currentStep.value = 3;
+    }
+
+    // Pre-select first available date if empty
+    if (!form.pickup_date && pickupDates.value.length > 0) {
+        form.pickup_date = pickupDates.value[0].value;
+        
+        // If today has no available slots, move to tomorrow
+        const hasAvailableToday = availableTimeSlots.value.some(s => !s.disabled);
+        if (!hasAvailableToday && pickupDates.value.length > 1) {
+            form.pickup_date = pickupDates.value[1].value;
+        }
+    }
+});
+
+// Auto-select first available time slot
+watch(() => [form.pickup_date, availableTimeSlots.value], ([date, slots]) => {
+    if (slots && slots.length > 0) {
+        const currentSlot = slots.find(s => s.value === form.pickup_time);
+        if (!currentSlot || currentSlot.disabled) {
+            const firstAvailable = slots.find(s => !s.disabled);
+            if (firstAvailable) {
+                form.pickup_time = firstAvailable.value;
+            }
+        }
+    }
+}, { immediate: true });
+
+const showPickupMap = ref(true); // Default map to visible in this new design
+const isEditingAddress = ref(false);
+
+function toggleAddressEdit() {
+    isEditingAddress.value = !isEditingAddress.value;
+}
+
+function onMapPickAddress(addr) {
+    form.pickup_address = addr;
+}
+
+function onAddressChipClick(addr) {
+    form.pickup_address = addr.address;
+    form.pickup_lat     = addr.latitude  ?? null;
+    form.pickup_lng     = addr.longitude ?? null;
+    // also update user location for branch lookup
+    if (addr.latitude && addr.longitude) {
+        userLat.value = addr.latitude;
+        userLng.value = addr.longitude;
+    }
+}
+
+function onBranchSelected(branch) {
+    form.branch_id       = branch.id;
+    form.distance_metres = branch.distance_metres;
+    form.ongkir          = branch.ongkir ?? 0;
+}
+
+const deliveryOptions = [
+    { value: 'antar_jemput', label: 'Antar Jemput', fee: 10000, icon: 'fas fa-truck', description: 'Kurir menjemput cucian kotor & mengantar cucian bersih.' },
+    { value: 'jemput',       label: 'Jemput Saja',  fee: 5000, icon: 'fas fa-motorcycle', description: 'Kurir menjemput cucian kotor, Anda ambil sendiri ke outlet.' },
+];
+
+const weightOptions = [
+    { value: '<3', label: '< 3 kg (Sedikit)', helper: '≈ 5–8 potong pakaian' },
+    { value: '3-5', label: '3 – 5 kg (Sedang)', helper: '≈ 1 keranjang kecil' },
+    { value: '5-10', label: '5 – 10 kg (Banyak)', helper: '≈ 1 kantong besar' },
+    { value: '>10', label: '> 10 kg (Besar)', helper: 'Gorden, sprei, atau jumlah masif' },
+];
+
+const paymentOptions = [
+    { value: 'cash', label: 'Bayar Tunai', icon: 'fas fa-money-bill-wave' },
+    { value: 'transfer', label: 'Transfer Bank/QRIS', icon: 'fas fa-qrcode' },
+];
 
 watch(() => form.pickup_date, () => {
     const selectedSlot = availableTimeSlots.value.find(s => s.value === form.pickup_time);
@@ -549,86 +625,204 @@ const goBack = () => {
                 <!-- STEP 3: JADWAL & ALAMAT -->
                 <div v-show="currentStep === 3" class="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
                     <section class="space-y-4">
-                        <div class="flex items-center justify-between border-b pb-2">
-                            <h2 class="text-sm font-bold text-gray-900">3. Jadwal & Alamat Penjemputan</h2>
-                            <i class="fas fa-chevron-right text-gray-300 text-xs"></i>
+                        <!-- Date Picker Section -->
+                        <div class="space-y-3">
+                            <div class="flex items-center gap-2 text-gray-700">
+                                <i class="fas fa-calendar-day text-[#E30613] text-sm"></i>
+                                <label class="text-[10px] font-black text-gray-900 uppercase tracking-widest">Pilih Tanggal <span class="text-[#E30613]">*</span></label>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <label v-for="dt in pickupDates" :key="dt.value"
+                                    class="relative flex flex-col items-center justify-center py-3 px-2 rounded-xl border-2 transition-all cursor-pointer text-center group"
+                                    :class="form.pickup_date === dt.value 
+                                        ? 'border-[#E30613] bg-red-50/30' 
+                                        : 'border-gray-100 bg-white hover:border-gray-200'">
+                                    <input type="radio" v-model="form.pickup_date" :value="dt.value" class="sr-only">
+                                    <span class="text-[10px] font-black tracking-tight" :class="form.pickup_date === dt.value ? 'text-[#E30613]' : 'text-gray-700'">
+                                        {{ dt.label }}
+                                    </span>
+                                    
+                                    <!-- Selection Indicator -->
+                                    <div v-if="form.pickup_date === dt.value" class="absolute top-1.5 right-1.5">
+                                        <i class="fas fa-check-circle text-[#E30613] text-[10px]"></i>
+                                    </div>
+                                </label>
+                            </div>
                         </div>
 
-                        <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-5">
-                            <div class="space-y-2">
+                        <!-- Divider -->
+                        <div class="border-t border-dashed border-gray-200 my-4"></div>
+
+                        <!-- Address Section -->
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between">
                                 <div class="flex items-center gap-2 text-gray-700">
-                                    <i class="far fa-calendar-alt text-[#E30613]"></i>
-                                    <label class="text-[11px] font-black text-gray-500 uppercase tracking-wide">Pilih Tanggal <span class="text-[#E30613]">*</span></label>
+                                    <i class="fas fa-map-marker-alt text-[#E30613] text-sm"></i>
+                                    <label class="text-[10px] font-black text-gray-900 uppercase tracking-widest">Alamat Penjemputan <span class="text-[#E30613]">*</span></label>
                                 </div>
-                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                    <label v-for="dt in pickupDates" :key="dt.value"
-                                        class="flex items-center justify-center py-2.5 px-3 rounded-lg border-2 text-[11px] font-black cursor-pointer transition-all text-center"
-                                        :class="form.pickup_date === dt.value ? 'bg-white border-[#E30613] text-[#E30613] shadow-md' : 'bg-gray-50 border-gray-100 text-gray-400 hover:border-gray-200'">
-                                        <input type="radio" v-model="form.pickup_date" :value="dt.value" class="sr-only">
-                                        {{ dt.label }}
-                                    </label>
+                                <Link :href="route('profile.edit')" class="text-[9px] font-black text-[#E30613] uppercase tracking-[0.15em] hover:underline flex items-center gap-1">
+                                    + TAMBAH BARU
+                                </Link>
+                            </div>
+
+                            <!-- Address Label Chips -->
+                            <div class="flex flex-wrap gap-2">
+                                <button
+                                    v-for="addr in props.addresses"
+                                    :key="addr.id"
+                                    type="button"
+                                    @click="onAddressChipClick(addr)"
+                                    class="px-4 py-2 rounded-xl border-2 text-[10px] font-black transition-all flex items-center gap-2"
+                                    :class="form.pickup_address === addr.address
+                                        ? 'bg-red-50 border-[#E30613] text-[#E30613]'
+                                        : 'bg-white border-gray-100 text-gray-500 hover:border-gray-200'"
+                                >
+                                    <i :class="addr.label.toLowerCase() === 'rumah' ? 'fas fa-home' : (addr.label.toLowerCase() === 'kantor' ? 'fas fa-building' : 'fas fa-map-marker-alt')"></i>
+                                    {{ addr.label }}
+                                </button>
+
+                                <div v-if="props.addresses.length === 0" class="text-[10px] text-gray-400 font-bold italic py-2">
+                                    Belum ada alamat tersimpan. Silakan tambah baru atau gunakan peta.
                                 </div>
                             </div>
 
-                            <div v-if="form.pickup_date" class="space-y-2 pt-2 border-t border-dashed">
-                                <div class="flex items-center gap-2 text-gray-700">
-                                    <i class="far fa-clock text-[#E30613]"></i>
-                                    <label class="text-[11px] font-black text-gray-500 uppercase tracking-wide">Pilih Jam <span class="text-[#E30613]">*</span></label>
-                                </div>
-                                <div class="grid grid-cols-2 gap-2">
-                                    <label v-for="slot in availableTimeSlots" :key="slot.value"
-                                        class="flex items-center justify-center py-2.5 px-3 rounded-lg border-2 text-[11px] font-black transition-all text-center"
-                                        :class="[
-                                            slot.disabled ? 'bg-gray-100 text-gray-300 border-gray-50 cursor-not-allowed opacity-60' : 'cursor-pointer',
-                                            !slot.disabled && form.pickup_time === slot.value ? 'bg-white border-[#E30613] text-[#E30613] shadow-md' : '',
-                                            !slot.disabled && form.pickup_time !== slot.value ? 'bg-gray-50 border-gray-100 text-gray-400 hover:border-gray-200' : ''
-                                        ]">
-                                        <input type="radio" v-model="form.pickup_time" :value="slot.value" :disabled="slot.disabled" class="sr-only">
-                                        {{ slot.label }}
-                                    </label>
-                                </div>
+                            <!-- Map Area -->
+                            <div class="rounded-3xl overflow-hidden border border-gray-100 shadow-xl relative group">
+                                <MapPicker
+                                    :lat="form.pickup_lat"
+                                    :lng="form.pickup_lng"
+                                    :address="form.pickup_address"
+                                    height="380px"
+                                    @update:lat="v => form.pickup_lat = v"
+                                    @update:lng="v => form.pickup_lng = v"
+                                    @update:address="v => form.pickup_address = v"
+                                />
                             </div>
 
-                            <div class="space-y-2 pt-2 border-t border-dashed">
-                                <div class="flex flex-col gap-3">
-                                    <div class="flex items-center justify-between">
-                                        <div class="flex items-center gap-2 text-gray-700">
-                                            <i class="fas fa-map-marker-alt text-[#E30613]"></i>
-                                            <label class="text-[11px] font-black text-gray-500 uppercase tracking-wide">Alamat Penjemputan <span class="text-[#E30613]">*</span></label>
+                            <!-- Detected Location Card -->
+                            <div v-if="form.pickup_address" class="bg-white rounded-2xl border border-gray-100 p-4 shadow-lg animate-in fade-in slide-in-from-top-2 duration-300">
+                                <div class="flex items-start gap-3">
+                                    <div class="w-8 h-8 rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0">
+                                        <i class="fas fa-check-circle text-lg"></i>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="text-[9px] font-black text-emerald-600 uppercase tracking-widest mb-1">Lokasi terdeteksi</p>
+                                        <p class="text-xs font-black text-gray-900 leading-snug break-words">
+                                            {{ form.pickup_address }}
+                                        </p>
+                                        <div class="mt-2 flex items-center gap-2">
+                                            <div class="flex items-center gap-1 px-1.5 py-0.5 bg-gray-50 rounded-full border border-gray-100">
+                                                <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+                                                <span class="text-[8px] font-black text-gray-500 uppercase">Akurasi lokasi: Tinggi</span>
+                                            </div>
                                         </div>
-                                        <Link v-if="addresses.length < 3" :href="route('profile.edit')" class="text-[9px] font-black text-[#E30613] uppercase tracking-widest hover:underline">+ Tambah Baru</Link>
                                     </div>
-
-                                    <!-- Quick Address Selector -->
-                                    <div v-if="addresses.length > 0" class="flex overflow-x-auto pb-1 gap-2 mb-1 scrollbar-hide no-scrollbar">
-                                        <button
-                                            v-for="addr in addresses"
-                                            :key="addr.id"
-                                            type="button"
-                                            @click="form.pickup_address = addr.address"
-                                            class="px-3 py-1.5 rounded-lg border-2 text-[10px] font-black transition-all flex items-center gap-2 shadow-sm active:scale-95 shrink-0 whitespace-nowrap"
-                                            :class="form.pickup_address === addr.address
-                                                ? 'bg-red-50 border-[#E30613] text-[#E30613]'
-                                                : 'bg-white border-gray-100 text-gray-400 hover:border-gray-200'"
-                                        >
-                                            <i :class="addr.label.toLowerCase().includes('rumah') ? 'fas fa-home' : (addr.label.toLowerCase().includes('kantor') ? 'fas fa-building' : 'fas fa-map-pin')"></i>
-                                            {{ addr.label }}
-                                            <span v-if="addr.is_default" class="w-1.5 h-1.5 rounded-full bg-[#E30613]"></span>
-                                        </button>
-                                    </div>
+                                    <button 
+                                        type="button"
+                                        @click="toggleAddressEdit"
+                                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-[9px] font-black text-gray-700 hover:bg-gray-50 transition-all shadow-sm shrink-0 uppercase tracking-wider"
+                                    >
+                                        <i class="fas fa-pen text-[8px]"></i>
+                                        Ubah detail
+                                    </button>
                                 </div>
-                                <textarea v-model="form.pickup_address" rows="3" placeholder="Contoh: Jl. Merdeka No. 123, Semarang..." required
-                                    class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm font-bold focus:ring-1 focus:ring-[#E30613] focus:border-[#E30613] outline-none transition-all resize-none text-gray-800 placeholder:font-normal placeholder:text-gray-300"></textarea>
-                                <p class="text-[9px] text-gray-400 font-bold uppercase tracking-widest"><i class="fas fa-info-circle mr-1"></i> Pastikan alamat sudah benar dan detail.</p>
+
+                                <!-- Manual Edit Section -->
+                                <div v-if="isEditingAddress" class="mt-4 pt-4 border-t border-dashed border-gray-100 animate-in fade-in duration-200">
+                                    <textarea 
+                                        v-model="form.pickup_address" 
+                                        rows="3" 
+                                        placeholder="Detail alamat (No rumah, Patokan, dll)..." 
+                                        class="w-full border border-gray-100 rounded-xl px-3 py-2 text-xs font-bold focus:ring-2 focus:ring-[#E30613]/20 focus:border-[#E30613] outline-none transition-all resize-none text-gray-800"
+                                    ></textarea>
+                                </div>
                             </div>
 
-                            <div class="space-y-2 pt-2 border-t border-dashed">
-                                <div class="flex items-center gap-2 text-gray-700">
-                                    <i class="fas fa-comment-alt text-[#E30613]"></i>
-                                    <label class="text-[11px] font-black text-gray-500 uppercase tracking-wide">Catatan Kurir (Opsional)</label>
+                            <!-- Green Info Banner -->
+                            <div class="bg-[#ECFDF5] border border-emerald-100 rounded-xl p-3 flex items-center gap-3 text-emerald-800">
+                                <div class="w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
+                                    <i class="fas fa-info text-[10px]"></i>
                                 </div>
-                                <input v-model="form.courier_notes" type="text" placeholder="Contoh: Rumah cat putih, pagar hitam..."
-                                    class="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm font-bold focus:ring-1 focus:ring-[#E30613] focus:border-[#E30613] outline-none transition-all text-gray-800 placeholder:font-normal placeholder:text-gray-300" />
+                                <p class="text-[9px] font-black leading-tight uppercase tracking-tight">
+                                    Pastikan pin berada di titik penjemputan yang sesuai (pintu rumah / kantor).
+                                </p>
+                            </div>
+
+                            <!-- Branch Selector Section -->
+                            <div class="space-y-3 pt-2">
+                                <div class="flex items-center gap-2 text-gray-700">
+                                    <i class="fas fa-store text-[#E30613] text-sm"></i>
+                                    <label class="text-[10px] font-black text-gray-900 uppercase tracking-widest">Cabang Hi Wash <span class="text-[#E30613]">*</span></label>
+                                </div>
+                                <BranchSelector
+                                    :user-lat="userLat"
+                                    :user-lng="userLng"
+                                    @update:branch="onBranchSelected"
+                                />
+
+                                <!-- Ongkir Estimation Box -->
+                                <div v-if="form.ongkir > 0"
+                                    class="flex items-center justify-between px-5 py-4 bg-red-50/50 border border-red-100 rounded-2xl shadow-sm">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl bg-[#E30613] flex items-center justify-center shadow-lg shadow-red-200">
+                                            <i class="fas fa-truck-fast text-white text-base"></i>
+                                        </div>
+                                        <div>
+                                            <p class="text-[10px] font-black text-gray-700 uppercase tracking-[0.1em]">Estimasi Ongkir</p>
+                                            <p class="text-[9px] text-gray-400 font-bold mt-0.5">
+                                                Dihitung dari jarak {{ form.distance_metres ? (form.distance_metres / 1000).toFixed(1) + ' km' : '' }}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span class="text-lg font-black text-[#E30613] tracking-tighter">
+                                        {{ formatRupiah(form.ongkir) }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <!-- Courier Notes Section -->
+                            <div class="space-y-3 pt-2">
+                                <div class="flex items-center gap-2 text-gray-700 px-1">
+                                    <i class="fas fa-comment-dots text-[#E30613] text-sm"></i>
+                                    <label class="text-[10px] font-black text-gray-900 uppercase tracking-widest">Catatan Kurir (Opsional)</label>
+                                </div>
+                                <div class="relative group">
+                                    <input 
+                                        v-model="form.courier_notes" 
+                                        type="text" 
+                                        placeholder="Contoh: Rumah pagar hitam, sebelah warung..."
+                                        class="w-full bg-white border border-gray-100 rounded-2xl px-4 py-3 text-xs font-bold focus:ring-2 focus:ring-[#E30613]/20 focus:border-[#E30613] outline-none transition-all text-gray-800 shadow-sm placeholder:font-normal placeholder:text-gray-300" 
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Main Action Button -->
+                        <div class="pt-6 space-y-3">
+                            <button
+                                type="button"
+                                @click="nextStep"
+                                :disabled="!isStepValid"
+                                class="w-full py-4 rounded-2xl bg-[#E30613] text-white font-black uppercase tracking-[0.2em] shadow-xl shadow-red-500/20 flex items-center justify-center gap-3 transition-all active:scale-95 disabled:opacity-50 disabled:grayscale"
+                            >
+                                <i class="fas fa-map-pin"></i>
+                                Gunakan Lokasi Ini
+                            </button>
+                            
+                            <!-- Validation Hint -->
+                            <div v-if="!isStepValid" class="bg-amber-50 border border-amber-100 rounded-xl p-3 flex items-start gap-2 animate-pulse">
+                                <i class="fas fa-exclamation-circle text-amber-500 mt-0.5 text-xs"></i>
+                                <p class="text-[9px] font-black text-amber-700 uppercase tracking-tight leading-tight">
+                                    Mohon lengkapi: 
+                                    <span v-if="!form.pickup_date">Pilih Tanggal, </span>
+                                    <span v-if="!form.pickup_time">Pilih Waktu, </span>
+                                    <span v-if="!form.pickup_address">Tentukan Lokasi di Peta</span>
+                                </p>
+                            </div>
+
+                            <div class="flex items-center justify-center gap-2 text-gray-400">
+                                <i class="fas fa-lock text-[8px]"></i>
+                                <p class="text-[8px] font-black uppercase tracking-widest">Alamat hanya digunakan untuk penjemputan pesanan Anda</p>
                             </div>
                         </div>
                     </section>

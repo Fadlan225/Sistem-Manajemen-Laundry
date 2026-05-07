@@ -92,6 +92,8 @@ class KurirDashboardController extends Controller
                 'service_name' => $d->order->service->name ?? '-',
                 'isKg' => $isKg,
                 'order_db_id' => $d->order_id,
+                'lat' => (float) ($d->order->user?->addresses()->where('is_default', true)->first()?->latitude),
+                'lng' => (float) ($d->order->user?->addresses()->where('is_default', true)->first()?->longitude),
             ];
         });
 
@@ -115,8 +117,13 @@ class KurirDashboardController extends Controller
 
         $payload = ['status' => 'selesai'];
 
-        // Jika ini pickup dan ada isian berat (kg)
-        if ($delivery->type === 'pickup' && $request->filled('kg')) {
+        $isKg = false;
+        if ($delivery->order && $delivery->order->service) {
+            $isKg = stripos($delivery->order->service->unit, 'kg') !== false;
+        }
+
+        // Jika ini pickup dan layanan kiloan, wajib ada kg
+        if ($delivery->type === 'pickup' && $isKg) {
             $request->validate([
                 'kg' => 'required|numeric|min:0.5',
                 'notes' => 'nullable|string|max:1000',
@@ -133,8 +140,9 @@ class KurirDashboardController extends Controller
             }
 
             if ($delivery->order) {
-                // Harga pengantaran tersimpan di total_price awal order saat checkout
-                $deliveryFee = $delivery->order->total_price;
+                // Calculate delivery fee by subtracting current items total from current total_price
+                $currentServicePrice = (float) $delivery->order->orderItems->sum(fn($i) => $i->price * $i->qty);
+                $deliveryFee = (float) $delivery->order->total_price - $currentServicePrice;
                 
                 $orderItem = OrderItem::updateOrCreate(
                     ['order_id' => $delivery->order_id],
@@ -294,6 +302,36 @@ class KurirDashboardController extends Controller
                 'pickup_timestamp' => $order->deliveries->where('type', 'pickup')->first()?->scheduled_at,
                 'pickup_date_text' => $order->deliveries->where('type', 'pickup')->first()?->scheduled_at ? \Carbon\Carbon::parse($order->deliveries->where('type', 'pickup')->first()->scheduled_at)->translatedFormat('l, d F Y - H:i') : null,
                 'estimated_weight' => $estimatedRangeText,
+                // ── Map / Route fields ──────────────────────────────────────
+                'active_delivery_id' => (function () use ($order) {
+                    $d = $order->deliveries->where('status', '!=', 'selesai')->first()
+                        ?? $order->deliveries->sortByDesc('updated_at')->first();
+                    return $d?->id;
+                })(),
+                'courier_lat' => (function () use ($order) {
+                    $d = $order->deliveries->where('status', '!=', 'selesai')->first()
+                        ?? $order->deliveries->sortByDesc('updated_at')->first();
+                    return $d?->current_lat ? (float) $d->current_lat : null;
+                })(),
+                'courier_lng' => (function () use ($order) {
+                    $d = $order->deliveries->where('status', '!=', 'selesai')->first()
+                        ?? $order->deliveries->sortByDesc('updated_at')->first();
+                    return $d?->current_lng ? (float) $d->current_lng : null;
+                })(),
+                'customer_lat' => (function () use ($order) {
+                    return $order->user?->addresses()
+                        ->where('is_default', true)
+                        ->first()?->latitude
+                        ? (float) $order->user->addresses()->where('is_default', true)->first()->latitude
+                        : null;
+                })(),
+                'customer_lng' => (function () use ($order) {
+                    return $order->user?->addresses()
+                        ->where('is_default', true)
+                        ->first()?->longitude
+                        ? (float) $order->user->addresses()->where('is_default', true)->first()->longitude
+                        : null;
+                })(),
             ],
         ]);
     }
