@@ -11,7 +11,7 @@ window.Pusher = Pusher;
 
 window.Echo = new Echo({
     broadcaster: 'reverb',
-    key:         import.meta.env.VITE_REVERB_APP_KEY,
+    key:         import.meta.env.VITE_REVERB_APP_KEY || (() => { console.error('VITE_REVERB_APP_KEY is missing!'); return ''; })(),
     wsHost:      import.meta.env.VITE_REVERB_HOST    ?? window.location.hostname,
     wsPort:      import.meta.env.VITE_REVERB_PORT    ?? 8080,
     wssPort:     import.meta.env.VITE_REVERB_PORT    ?? 8080,
