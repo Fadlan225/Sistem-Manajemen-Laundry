@@ -113,7 +113,6 @@ class ServiceSeeder extends Seeder
                     ['name' => $service['name']],
                     [
                         'category_id' => $category->id,
-                        'category' => $category->name,
                         'price' => $service['price'],
                         'unit' => $service['unit'],
                         'status' => 'tersedia',
